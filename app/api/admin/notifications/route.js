@@ -1,133 +1,67 @@
-import { supabaseAdmin, getUserFromRequest, isStaff } from "@/lib/supabaseAdmin";
 import { NextResponse } from "next/server";
+import { supabaseAdmin, getUserFromRequest, isStaff } from "@/lib/supabaseAdmin";
+import { sendNotification } from "@/lib/notifications";
 
-async function columnExists(columnName) {
-  const { data, error } = await supabaseAdmin
-    .from("information_schema.columns")
-    .select("column_name")
-    .eq("table_schema", "public")
-    .eq("table_name", "mp_notifications")
-    .eq("column_name", columnName)
-    .maybeSingle();
+export const dynamic = "force-dynamic";
 
-  if (error) {
-    console.error("Column lookup failed:", error);
-    return false;
-  }
-  return !!data;
+const TYPES = ["info", "success", "warning", "error"];
+const TARGETS = ["all", "free_users", "pro_users", "specific_user"];
+
+async function requireAdmin(req) {
+  const user = await getUserFromRequest(req);
+  if (!user) return { error: "Please sign in first.", status: 401 };
+  const { data: profile } = await supabaseAdmin.from("mp_profiles").select("plan").eq("user_id", user.id).maybeSingle();
+  const ok = profile?.plan === "admin" || profile?.plan === "superadmin" || (await isStaff(user));
+  if (!ok) return { error: "Admins only.", status: 403 };
+  return { user };
 }
 
+// Recent notifications (works whatever columns the table has).
 export async function GET(req) {
   try {
-    const user = await getUserFromRequest(req);
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // Check if user is admin or superadmin
-    const { data: profile } = await supabaseAdmin
-      .from("mp_profiles")
-      .select("plan")
-      .eq("user_id", user.id)
-      .single();
-
-    const isAdminUser = profile?.plan === "admin" || profile?.plan === "superadmin" || await isStaff(user);
-    if (!isAdminUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-    }
-
-    // Get all notifications
-    const { data: notifications } = await supabaseAdmin
-      .from("mp_notifications")
-      .select("id, title, message, type, target_type, created_at, expires_at, published")
-      .order("created_at", { ascending: false })
-      .limit(50);
-
-    return NextResponse.json({ notifications: notifications || [] });
-  } catch (error) {
-    console.error("Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const a = await requireAdmin(req);
+    if (a.error) return NextResponse.json({ error: a.error }, { status: a.status });
+    const { data, error } = await supabaseAdmin.from("mp_notifications")
+      .select("*").order("created_at", { ascending: false }).limit(50);
+    if (error) throw error;
+    return NextResponse.json({ notifications: data || [] }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
   }
 }
 
+// Send a notification to all / free / pro creators, or one creator.
 export async function POST(req) {
   try {
-    const user = await getUserFromRequest(req);
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const a = await requireAdmin(req);
+    if (a.error) return NextResponse.json({ error: a.error }, { status: a.status });
+
+    const b = await req.json();
+    const title = String(b.title || "").trim();
+    const message = String(b.message || "").trim();
+    if (!title || !message) return NextResponse.json({ error: "Title and message are required." }, { status: 400 });
+
+    const type = TYPES.includes(b.type) ? b.type : "info";
+    const targetType = TARGETS.includes(b.target_type) ? b.target_type : "all";
+    if (targetType === "specific_user" && !b.target_user_id) {
+      return NextResponse.json({ error: "Pick the creator to notify." }, { status: 400 });
+    }
+    let expiresAt = null;
+    if (b.expires_at) {
+      const d = new Date(b.expires_at);
+      if (Number.isNaN(d.getTime())) return NextResponse.json({ error: "Invalid expiry date." }, { status: 400 });
+      if (d <= new Date()) return NextResponse.json({ error: "Expiry must be in the future." }, { status: 400 });
+      expiresAt = d.toISOString();
     }
 
-    // Check if user is admin or superadmin
-    const { data: profile } = await supabaseAdmin
-      .from("mp_profiles")
-      .select("plan")
-      .eq("user_id", user.id)
-      .single();
+    const res = await sendNotification({
+      title, message, type, targetType,
+      targetUserId: b.target_user_id || null,
+      expiresAt, createdBy: a.user.id
+    });
 
-    const isAdminUser = profile?.plan === "admin" || profile?.plan === "superadmin" || await isStaff(user);
-    if (!isAdminUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
-    }
-
-    const { title, message, type, target_type, expires_at } = await req.json();
-
-    if (!title || !message) {
-      return NextResponse.json(
-        { error: "Title and message are required" },
-        { status: 400 }
-      );
-    }
-
-    const payload = {
-      title,
-      message,
-      type: type || "info",
-      target_type: target_type || "all",
-      expires_at: expires_at || null,
-      published: true,
-    };
-
-    if (await columnExists("created_by")) {
-      payload.created_by = user.id;
-    }
-    if (await columnExists("user_id")) {
-      payload.user_id = user.id;
-    }
-
-    // Create notification
-    const { data: notification, error: createError } = await supabaseAdmin
-      .from("mp_notifications")
-      .insert(payload)
-      .select()
-      .single();
-
-    if (createError) throw createError;
-
-    // Count target users for response
-    let count = 0;
-
-    if (target_type === "all") {
-      const { count: totalCount } = await supabaseAdmin
-        .from("mp_profiles")
-        .select("id", { count: "exact", head: true });
-      count = totalCount || 0;
-    } else if (target_type === "free_users") {
-      const { count: freeCount } = await supabaseAdmin
-        .from("mp_profiles")
-        .select("id", { count: "exact", head: true })
-        .eq("plan", "free");
-      count = freeCount || 0;
-    } else if (target_type === "pro_users") {
-      const { count: proCount } = await supabaseAdmin
-        .from("mp_profiles")
-        .select("id", { count: "exact", head: true })
-        .eq("plan", "pro");
-      count = proCount || 0;
-    }
-
-    return NextResponse.json({ success: true, notification, count });
-  } catch (error) {
-    console.error("Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ success: true, count: res.count, mode: res.mode, notification: res.notification });
+  } catch (e) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
   }
 }
