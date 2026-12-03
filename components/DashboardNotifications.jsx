@@ -39,13 +39,11 @@ export default function DashboardNotifications() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      await supabase
-        .from("mp_user_notifications")
-        .upsert({
-          notification_id: notificationId,
-          user_id: user.id,
-          read_at: new Date().toISOString(),
-        });
+      await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ notificationId, read: true }),
+      });
 
       setNotifications(
         notifications.map((n) =>

@@ -34,13 +34,14 @@ export default function NotificationsPanel() {
         message: form.message,
         type: form.type,
         target_type: form.target_type,
-        expires_at: form.expires_at || null
+        expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null
       }, "POST");
 
       if (response.success) {
-        setSuccess(`Notification sent to ${form.target_type === "all" ? "all users" : form.target_type === "free_users" ? "free plan users" : "pro plan users"}!`);
+        const who = form.target_type === "all" ? "all users" : form.target_type === "free_users" ? "free plan users" : "pro plan users";
+        setSuccess(`Notification sent to ${who}${typeof response.count === "number" ? ` (${response.count} creator${response.count === 1 ? "" : "s"})` : ""}!`);
         setForm({ title: "", message: "", type: "info", target_type: "all", expires_at: "" });
-        setTimeout(() => setSuccess(""), 3000);
+        setTimeout(() => setSuccess(""), 5000);
       }
     } catch (err) {
       setError(err.message || "Failed to send notification");
