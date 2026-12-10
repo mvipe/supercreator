@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import NotificationsPanel from "@/components/admin/NotificationsPanel";
 import ProCreatorsPanel from "@/components/admin/ProCreatorsPanel";
 import ReferralsPanel from "@/components/admin/ReferralsPanel";
+import LandingPanel from "@/components/admin/LandingPanel";
 
 const PAYOUT_TABS = ["requested", "approved", "processing", "paid", "rejected", "all"];
 const STATUS_STYLE = {
@@ -52,7 +53,7 @@ export default function AdminPanel() {
         {/* Tabs: their own full-width, horizontally-scrollable row on mobile;
             inline next to the title on desktop. */}
         <nav className="order-3 -mx-4 flex w-full gap-1 overflow-x-auto px-4 pb-0.5 sm:order-none sm:mx-0 sm:ml-6 sm:w-auto sm:overflow-visible sm:px-0">
-          {[["payouts", "Payouts"], ["tutorials", "Tutorials"], ...(staff ? [["creators", "Creators"], ["pro", "Pro Creators"], ["leaderboard", "Leaderboard"], ["kyc", "KYC"], ["referrals", "Refer & Earn"], ["notifications", "Notifications"]] : [])].map(([id, label]) => (
+          {[["payouts", "Payouts"], ["tutorials", "Tutorials"], ...(staff ? [["creators", "Creators"], ["pro", "Pro Creators"], ["leaderboard", "Leaderboard"], ["kyc", "KYC"], ["referrals", "Refer & Earn"], ["landing", "Landing page"], ["notifications", "Notifications"]] : [])].map(([id, label]) => (
             <button key={id} onClick={() => setSection(id)}
               className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors sm:px-4 ${section === id ? "bg-white/10 text-white" : "text-white/55 hover:text-white"}`}>
               {label}
@@ -72,6 +73,7 @@ export default function AdminPanel() {
         : section === "referrals" ? <ReferralsPanel />
         : section === "leaderboard" ? <LeaderboardPanel />
         : section === "kyc" ? <KycReviewPanel />
+        : section === "landing" ? <LandingPanel />
         : section === "notifications" ? <NotificationsPanel />
         : <TutorialsPanel setDenied={() => setState("denied")} denied={state === "denied"} />}
     </main>

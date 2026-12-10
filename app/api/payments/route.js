@@ -74,7 +74,9 @@ export async function GET(req) {
           // what the creator actually keeps (table shows this)
           amount: p.creator_amount ?? p.amount,
           // invoice fields
-          gross_amount: o.amount ?? p.amount,
+          // The purchase row is authoritative: a repeat payment is added to
+          // it, so the single order row can be smaller than the real total.
+          gross_amount: p.amount ?? o.amount,
           commission_amount: p.commission_amount ?? o.commission_amount ?? 0,
           commission_percentage: p.commission_percentage ?? o.commission_percentage ?? null,
           creator_amount: p.creator_amount ?? p.amount,

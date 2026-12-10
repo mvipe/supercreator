@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { supabaseAdmin, getUserFromRequest } from "@/lib/supabaseAdmin";
 import { insertBooking } from "@/lib/bookings";
+import { recordPurchase } from "@/lib/purchases";
 
 export async function POST(req) {
   try {
@@ -49,7 +50,7 @@ export async function POST(req) {
     const commissionAmount = order.commission_amount ?? Math.round((order.amount * commissionPercentage) / 100);
     const creatorAmount = order.creator_amount ?? (order.amount - commissionAmount);
 
-    await supabaseAdmin.from("mp_purchases").upsert({
+    await recordPurchase({
       product_type: order.product_type,
       product_id: order.product_id,
       owner_id: order.owner_id,
@@ -63,7 +64,7 @@ export async function POST(req) {
       commission_percentage: commissionPercentage,
       commission_amount: commissionAmount,
       creator_amount: creatorAmount,
-    }, { onConflict: "product_type,product_id,buyer_id" });
+    });
 
     return NextResponse.json({ ok: true });
   } catch (e) {

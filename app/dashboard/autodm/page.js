@@ -8,6 +8,14 @@ import RuleModal from "@/components/autodm/RuleModal";
 
 const TABS = ["automations", "activity", "insights"];
 
+// One-tap starting points — the creator only adds their link.
+const PRESETS = [
+  { icon: "🔗", title: "Send my link", sub: "Comment LINK → get your store link", preset: { name: "LINK → my link", keywords: ["LINK"], match_mode: "contains", dm_text: "Hey! 👋 Here's the link you asked for:", button_label: "Open link" } },
+  { icon: "📘", title: "Free guide", sub: "Comment GUIDE → get the PDF", preset: { name: "GUIDE → free guide", keywords: ["GUIDE"], match_mode: "contains", dm_text: "Here's your free guide 📘 Enjoy!", button_label: "Get the guide" } },
+  { icon: "🎓", title: "Course enrolment", sub: "Comment COURSE → get the course page", preset: { name: "COURSE → course page", keywords: ["COURSE"], match_mode: "contains", dm_text: "Thanks for your interest! 🎓 Everything about the course is here:", button_label: "View course" } },
+  { icon: "📅", title: "Book a call", sub: "Comment CALL → get your booking link", preset: { name: "CALL → booking", keywords: ["CALL"], match_mode: "contains", dm_text: "Let's talk! Pick a slot that works for you 📅", button_label: "Book a call" } }
+];
+
 const fmtNum = (n) => (n === null || n === undefined ? "—" : Number(n).toLocaleString("en-IN"));
 
 const INSIGHT_LABELS = {
@@ -52,8 +60,9 @@ export default function AutoDM() {
   const [stats, setStats] = useState({ sent: 0, failed: 0, skipped: 0 });
   const [tab, setTab] = useState("automations");
   const [loading, setLoading] = useState(true);
-  const [modal, setModal] = useState({ open: false, rule: null });
-  const [notice, setNotice] = useState("");
+  const [modal, setModal] = useState({ open: false, rule: null, preset: null });
+  const [justConnected, setJustConnected] = useState(false);
+  const [notice, setNotice] = useState({ text: "", ok: true });
   const [test, setTest] = useState({ comment: "", result: null, busy: false });
   const [insights, setInsights] = useState({ data: null, busy: false, loaded: false, error: "" });
 
@@ -82,8 +91,8 @@ export default function AutoDM() {
     const p = new URLSearchParams(window.location.search);
     const connected = p.get("connected");
     const error = p.get("error");
-    if (connected) setNotice(`Instagram connected${connected !== "1" ? ` as @${connected}` : ""} 🎉`);
-    if (error) setNotice(error);
+    if (connected) { setNotice({ text: `Instagram connected${connected !== "1" ? ` as @${connected}` : ""} 🎉 Now create your first automation.`, ok: true }); setJustConnected(true); }
+    if (error) setNotice({ text: error, ok: false });
     if (connected || error) window.history.replaceState({}, "", window.location.pathname);
   }, []);
 
@@ -149,10 +158,10 @@ export default function AutoDM() {
       </section>
 
       <section className="px-4 py-6 sm:px-8 sm:py-8">
-        {notice && (
-          <div className="mb-5 flex items-start justify-between gap-3 rounded-card border border-line bg-white p-4 text-sm">
-            <span>{notice}</span>
-            <button onClick={() => setNotice("")} className="text-inkmuted">✕</button>
+        {notice.text && (
+          <div className={`mb-5 flex items-start justify-between gap-3 rounded-card border p-4 text-sm ${notice.ok ? "border-teal/30 bg-teal-soft text-ink" : "border-danger/30 bg-danger/5 text-danger"}`}>
+            <span>{notice.text}</span>
+            <button onClick={() => setNotice({ text: "", ok: true })} className="text-inkmuted">✕</button>
           </div>
         )}
 
@@ -171,19 +180,27 @@ export default function AutoDM() {
                       {t === "activity" ? `Activity (${logs.length})` : t === "insights" ? "Insights" : `Automations (${rules.length})`}
                     </button>
                   ))}
-                  <button onClick={() => setModal({ open: true, rule: null })} className="btn-brand ml-auto">New automation</button>
+                  <button onClick={() => setModal({ open: true, rule: null, preset: null })} className="btn-brand ml-auto">New automation</button>
                 </div>
 
                 {tab === "automations" && (
                   <div className="mt-5 space-y-3">
                     {rules.length === 0 && (
-                      <div className="card p-12 text-center">
-                        <div className="text-3xl">💬</div>
-                        <h3 className="mt-3 font-display text-lg font-bold">No automations yet</h3>
-                        <p className="mx-auto mt-1 max-w-sm text-sm text-inkmuted">
-                          Classic first one: keyword <b>LINK</b> on all posts, DM back your store URL.
-                        </p>
-                        <button onClick={() => setModal({ open: true, rule: null })} className="btn-brand mt-4">Create your first automation</button>
+                      <div className={`card p-6 sm:p-8 ${justConnected ? "ring-2 ring-brand/40" : ""}`}>
+                        <h3 className="font-display text-lg font-bold">Create your first automation</h3>
+                        <p className="mt-1 text-sm text-inkmuted">Pick a starting point — you&rsquo;ll just add your link and choose the post.</p>
+                        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          {PRESETS.map((p) => (
+                            <button key={p.title} onClick={() => setModal({ open: true, rule: null, preset: p.preset })}
+                              className="group rounded-xl border border-line bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-brand hover:shadow-md">
+                              <span className="text-2xl">{p.icon}</span>
+                              <span className="mt-2 block font-semibold">{p.title}</span>
+                              <span className="mt-0.5 block text-xs text-inkmuted">{p.sub}</span>
+                              <span className="mt-3 block text-xs font-bold text-brand">Use this →</span>
+                            </button>
+                          ))}
+                        </div>
+                        <button onClick={() => setModal({ open: true, rule: null, preset: null })} className="mt-4 text-sm font-semibold text-inkmuted hover:text-ink">Or start from scratch</button>
                       </div>
                     )}
 
@@ -208,7 +225,7 @@ export default function AutoDM() {
 
                         <div className="flex shrink-0 items-center gap-3">
                           <button className="switch" data-on={r.active} onClick={() => toggle(r)}><span className="knob" /></button>
-                          <button onClick={() => setModal({ open: true, rule: r })} className="btn-ghost !px-3 !py-2 text-sm">Edit</button>
+                          <button onClick={() => setModal({ open: true, rule: r, preset: null })} className="btn-ghost !px-3 !py-2 text-sm">Edit</button>
                           <button onClick={() => remove(r)} className="text-sm font-semibold text-inkmuted hover:text-danger">Delete</button>
                         </div>
                       </div>
@@ -282,7 +299,9 @@ export default function AutoDM() {
                     )}
 
                     {insights.error && (
-                      <div className="card p-5 text-sm text-danger">{insights.error}</div>
+                      /permission|scope|insights/i.test(insights.error)
+                        ? <div className="card p-5 text-sm text-inkmuted">Detailed insights will appear here once Instagram enables insights access for SuperCreators. Your AutoDM activity is in the <b>Activity</b> tab.</div>
+                        : <div className="card p-5 text-sm text-danger">{insights.error}</div>
                     )}
 
                     {insights.data?.insights?.metrics && (
@@ -329,8 +348,9 @@ export default function AutoDM() {
       <RuleModal
         open={modal.open}
         rule={modal.rule}
+        preset={modal.preset}
         account={account}
-        onClose={() => setModal({ open: false, rule: null })}
+        onClose={() => setModal({ open: false, rule: null, preset: null })}
         onSaved={saved}
       />
     </main>

@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { supabaseAdmin, getUserFromRequest, isBlocked } from "@/lib/supabaseAdmin";
 import { productPrice, productChargeRupees, findProductCoupon } from "@/lib/products";
+import { realEmail, tenDigitPhone } from "@/lib/contact";
+import { recordPurchase, alreadyOwns } from "@/lib/purchases";
+import { normalizePhone } from "@/lib/msg91";
+import { verifyPhoneToken } from "@/lib/phoneToken";
+import { findUserIdByPhone, findUserIdByEmail, emailOfUser } from "@/lib/authUsers";
 
 // =============================================================
 // Guest-capable checkout for COURSES (+ one optional add-on product) and for
@@ -18,16 +23,44 @@ import { productPrice, productChargeRupees, findProductCoupon } from "@/lib/prod
 
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim());
 
-/** Ensure an email-based auth user exists; return its id. */
-async function ensureBuyer(email, phone) {
+/**
+ * Resolve (or create) the account for a buyer whose phone was just verified
+ * by OTP. The VERIFIED PHONE decides the account:
+ *   • an account with this phone already exists  -> use it
+ *   • the email belongs to an account with this same phone -> use it
+ *   • the email belongs to any OTHER account -> refuse and ask them to log in
+ *     (typing someone's email used to sign you into their account after paying)
+ *   • otherwise create a new email account carrying the verified phone
+ * Returns { id, loginEmail } — loginEmail is what the post-purchase sign-in
+ * link is minted for.
+ */
+async function resolveBuyer(email, phone) {
+  let byPhone = null;
+  try { byPhone = await findUserIdByPhone(phone); } catch { /* auth-pack.sql not run — fall back to email */ }
+  if (byPhone) return { id: byPhone, loginEmail: await emailOfUser(byPhone) };
+
+  if (!isEmail(email)) return { error: "Enter a valid email address." };
+  const clean = email.trim().toLowerCase();
+
+  let byEmail = null;
+  try { byEmail = await findUserIdByEmail(clean); } catch { /* ignore */ }
+  if (byEmail) {
+    const { data } = await supabaseAdmin.auth.admin.getUserById(byEmail);
+    const u = data?.user;
+    const theirs = normalizePhone(u?.phone || u?.user_metadata?.phone || "");
+    if (theirs !== phone) {
+      return { error: "This email already has an account. Log in with it first, or use a different email.", status: 409, needLogin: true };
+    }
+    return { id: byEmail, loginEmail: clean };
+  }
+
   const created = await supabaseAdmin.auth.admin.createUser({
-    email, email_confirm: true, user_metadata: { phone: phone || null, guest: true }
+    email: clean, email_confirm: true, user_metadata: { phone, guest: true }
   });
-  if (created?.data?.user) return created.data.user.id;
-  // Already registered (or another race) — resolve the id via a magic link,
-  // which returns the existing user object.
-  const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email });
-  if (link?.data?.user) return link.data.user.id;
+  if (created?.data?.user) return { id: created.data.user.id, loginEmail: clean };
+  // Lost a race with another request — resolve the id via a magic link.
+  const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: clean });
+  if (link?.data?.user) return { id: link.data.user.id, loginEmail: clean };
   throw new Error(link?.error?.message || created?.error?.message || "Could not prepare your account.");
 }
 
@@ -75,13 +108,13 @@ async function resolveAddon(course, ownerId) {
 
 async function grantOne({ productType, productId, ownerId, buyerId, amount, coupon, buyerPhone, answers, orderId, expiresAt, commissionPercentage }) {
   const commissionAmount = Math.round((amount * commissionPercentage) / 100);
-  await supabaseAdmin.from("mp_purchases").upsert({
+  await recordPurchase({
     product_type: productType, product_id: productId, owner_id: ownerId, buyer_id: buyerId,
-    order_id: orderId, amount, coupon: coupon || null, buyer_phone: buyerPhone || null,
+    order_id: orderId || null, amount, coupon: coupon || null, buyer_phone: buyerPhone || null,
     answers: answers || [], expires_at: expiresAt || null,
     commission_percentage: commissionPercentage, commission_amount: commissionAmount,
     creator_amount: amount - commissionAmount
-  }, { onConflict: "product_type,product_id,buyer_id" });
+  });
 }
 
 function expiryForCourse(course) {
@@ -99,18 +132,33 @@ export async function POST(req) {
     const isCourse = productType === "course";
     if (!productId) return NextResponse.json({ error: "Missing product." }, { status: 400 });
 
-    // Buyer identity: logged-in user if present, else a guest email account.
+    // ---- Phone OTP ----------------------------------------------------
+    // Every buyer's mobile number must be verified by OTP (/api/checkout/otp)
+    // before an order is created. A signed-in buyer paying with the phone
+    // already on their account doesn't need to re-verify.
     const authed = await getUserFromRequest(req);
-    let buyerId, buyerEmail, isGuest;
-    if (authed) {
-      buyerId = authed.id; buyerEmail = authed.email; isGuest = false;
-    } else {
-      if (!isEmail(email)) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
-      if (!String(phone || "").trim()) return NextResponse.json({ error: "Enter your phone number." }, { status: 400 });
-      buyerId = await ensureBuyer(email.trim(), phone);
-      buyerEmail = email.trim(); isGuest = true;
+    const givenPhone = normalizePhone(phone);
+    const verifiedPhone = verifyPhoneToken(body.phoneToken);
+    const accountPhone = normalizePhone(authed?.user_metadata?.phone || authed?.phone || "");
+    if (!givenPhone) return NextResponse.json({ error: "Enter your 10-digit mobile number.", needOtp: true }, { status: 400 });
+    const phoneOk = verifiedPhone === givenPhone || (authed && accountPhone && accountPhone === givenPhone);
+    if (!phoneOk) {
+      return NextResponse.json({ error: "Please verify your phone number with the OTP before paying.", needOtp: true }, { status: 400 });
     }
-    const buyerPhone = String(phone || authed?.user_metadata?.phone || "").replace(/\D/g, "") || null;
+
+    // ---- Buyer identity -------------------------------------------------
+    let buyerId, buyerEmail, loginEmail = null, isGuest;
+    if (authed) {
+      // A phone-login account's auth email is an internal alias — prefer the
+      // real address the buyer typed, if any.
+      buyerId = authed.id; buyerEmail = realEmail(email) || realEmail(authed.email) || ""; isGuest = false;
+    } else {
+      const who = await resolveBuyer(email, givenPhone);
+      if (who.error) return NextResponse.json({ error: who.error, needLogin: !!who.needLogin }, { status: who.status || 400 });
+      buyerId = who.id; loginEmail = who.loginEmail;
+      buyerEmail = realEmail(email) || realEmail(loginEmail) || ""; isGuest = true;
+    }
+    const buyerPhone = tenDigitPhone(phone || authed?.user_metadata?.phone || "") || null;
 
     // Load the product being bought — a course, or a standalone product.
     let courseRow = null, productRow = null, ownerId = null, basePaise = 0, applied = null;
@@ -138,6 +186,18 @@ export async function POST(req) {
     }
     if (await isBlocked(ownerId)) return NextResponse.json({ error: "This store is currently unavailable." }, { status: 403 });
 
+    // Don't charge someone twice for something they already own (payment
+    // pages are the exception — those are meant to be paid repeatedly).
+    if (await alreadyOwns(productType, productId, buyerId)) {
+      // The phone is OTP-verified, so it's safe to sign the owner straight in.
+      let tokenHash = null;
+      if (isGuest && loginEmail) {
+        const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: loginEmail });
+        tokenHash = link?.data?.properties?.hashed_token || null;
+      }
+      return NextResponse.json({ free: true, alreadyOwned: true, guest: isGuest, tokenHash });
+    }
+
     // Answers capture the SuperProfile-style fields for the creator's records.
     const answers = [
       { label: "Email", value: buyerEmail || "" },
@@ -160,7 +220,7 @@ export async function POST(req) {
 
     const expiresAt = isCourse ? expiryForCourse(courseRow) : null;
     const meta = {
-      guest: isGuest, email: buyerEmail, state: state || "", gstin: gstin || "",
+      guest: isGuest, email: buyerEmail, loginEmail: loginEmail || null, state: state || "", gstin: gstin || "",
       productType,
       addon: addon ? { type: addon.type, id: addon.id, amount: addon.paise } : null,
       courseAmount: basePaise
@@ -171,7 +231,7 @@ export async function POST(req) {
       await grantOne({ productType, productId, ownerId, buyerId, amount: 0, coupon: applied, buyerPhone, answers, expiresAt, commissionPercentage });
       let tokenHash = null;
       if (isGuest) {
-        const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: buyerEmail });
+        const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: loginEmail || buyerEmail });
         tokenHash = link?.data?.properties?.hashed_token || null;
       }
       return NextResponse.json({ free: true, guest: isGuest, tokenHash, email: buyerEmail });

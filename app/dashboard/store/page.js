@@ -25,7 +25,18 @@ export default function StorePage() {
   useEffect(() => {
     if (!user) return;
     supabase.from("mp_profiles").select("*").eq("user_id", ownerId).maybeSingle().then(({ data }) => {
-      setP(data || { user_id: ownerId, socials: {}, links: [], theme: "classic", brand_color: "#2E6EF7", font: "Inter", column_layout: "single" });
+      const base = data || { user_id: ownerId, socials: {}, links: [], theme: "classic", brand_color: "#2E6EF7", font: "Inter", column_layout: "single" };
+      // Username claimed on the landing page ("supercreators.in/yourname").
+      let claimed = "";
+      try { claimed = localStorage.getItem("mp_claim_username") || ""; } catch { /* storage blocked */ }
+      if (!base.username && claimed) {
+        setP({ ...base, username: slugify(claimed) || null });
+        setDirty(true);
+        setMsg(`We've reserved supercreators.in/${slugify(claimed)} for you — saving…`);
+        try { localStorage.removeItem("mp_claim_username"); } catch { /* ignore */ }
+      } else {
+        setP(base);
+      }
     });
     supabase.from("mp_sessions").select("id", { count: "exact", head: true }).eq("owner_id", ownerId).eq("active", true)
       .then(({ count }) => setHasSessions((count || 0) > 0));
@@ -67,14 +78,20 @@ export default function StorePage() {
       ga_id: p.ga_id || ""
     };
 
-    let { error } = await supabase.from("mp_profiles").upsert({ ...base, bg_image: p.bg_image || "" });
-    // If the bg_image column isn't migrated yet, still save everything else.
-    if (error && /bg_image/i.test(error.message || "")) {
-      ({ error } = await supabase.from("mp_profiles").upsert(base));
+    // Optional columns: if one isn't migrated yet, drop it and save the rest.
+    let warn = "";
+    let row = { ...base, bg_image: p.bg_image || "", web_cta: String(p.web_cta || "").trim().slice(0, 30) };
+    let { error } = await supabase.from("mp_profiles").upsert(row);
+    for (let i = 0; i < 2 && error; i++) {
+      const col = ["bg_image", "web_cta"].find((c) => new RegExp(c, "i").test(error.message || ""));
+      if (!col) break;
+      if (col === "web_cta" && row.web_cta) warn = "Saved — but run supabase/web_cta.sql to keep the Web App button text.";
+      const { [col]: _drop, ...rest } = row; row = rest;
+      ({ error } = await supabase.from("mp_profiles").upsert(row));
     }
     setSaving(false);
     if (error) { setMsg(error.message.includes("duplicate") ? "That username is taken — try another." : error.message); return; }
-    setDirty(false); setMsg("Saved ✓"); setTimeout(() => setMsg(""), 2500);
+    setDirty(false); setMsg(warn || "Saved ✓"); setTimeout(() => setMsg(""), warn ? 8000 : 2500);
   }
 
   async function onBg(files) {
@@ -192,6 +209,24 @@ export default function StorePage() {
                     <button onClick={() => removeLink(i)} className="shrink-0 text-sm font-semibold text-danger">✕</button>
                   </div>
                 ))}
+              </div>
+
+              {/* Web App (supercreators.in/w/username) — the course cards' button. */}
+              <div className="card space-y-4 p-5">
+                <div>
+                  <h2 className="font-display text-lg font-bold">Web App</h2>
+                  <p className="text-sm text-inkmuted">Customise the button on every course card of your Web App.</p>
+                </div>
+                <Field label="Button text" hint="e.g. Buy now, Join now, Get access. Leave blank to use each course's own button text (Course → Page details → Button text).">
+                  <input className="input" maxLength={30} placeholder="Enroll now" value={p.web_cta || ""} onChange={(e) => patch({ web_cta: e.target.value })} />
+                </Field>
+                <div className="flex items-center gap-3 rounded-xl border border-line bg-paper p-3">
+                  <span className="text-xs text-inkmuted">Preview</span>
+                  <span className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white" style={{ background: p.brand_color || "#6366F1" }}>
+                    {String(p.web_cta || "").trim() || "Enroll now"} →
+                  </span>
+                </div>
+                {p.username && <a href={`/w/${p.username}`} target="_blank" className="inline-block text-sm font-semibold text-brand hover:underline">Open Web App ↗</a>}
               </div>
             </>
           )}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { recordPurchase } from "@/lib/purchases";
 
 // Guest-capable payment verification for the course checkout. Mirrors
 // /api/checkout/verify but resolves the buyer from the order (no session
@@ -9,13 +10,13 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 async function grantOne({ productType, productId, ownerId, buyerId, amount, coupon, buyerPhone, answers, orderId, expiresAt, commissionPercentage }) {
   const commissionAmount = Math.round((amount * commissionPercentage) / 100);
-  await supabaseAdmin.from("mp_purchases").upsert({
+  await recordPurchase({
     product_type: productType, product_id: productId, owner_id: ownerId, buyer_id: buyerId,
-    order_id: orderId, amount, coupon: coupon || null, buyer_phone: buyerPhone || null,
+    order_id: orderId || null, amount, coupon: coupon || null, buyer_phone: buyerPhone || null,
     answers: answers || [], expires_at: expiresAt || null,
     commission_percentage: commissionPercentage, commission_amount: commissionAmount,
     creator_amount: amount - commissionAmount
-  }, { onConflict: "product_type,product_id,buyer_id" });
+  });
 }
 
 export async function POST(req) {
@@ -62,8 +63,11 @@ export async function POST(req) {
       }
     }
 
-    if (meta.guest && meta.email) {
-      const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: meta.email });
+    // Sign the buyer in on-screen. loginEmail is the account's own address
+    // (it differs from the typed email when the phone matched an existing account).
+    const signInEmail = meta.loginEmail || meta.email;
+    if (meta.guest && signInEmail) {
+      const link = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email: signInEmail });
       tokenHash = link?.data?.properties?.hashed_token || null;
     }
 

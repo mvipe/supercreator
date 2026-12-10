@@ -3,6 +3,7 @@ import Razorpay from "razorpay";
 import { insertBooking } from "@/lib/bookings";
 import { supabaseAdmin, getUserFromRequest, isBlocked } from "@/lib/supabaseAdmin";
 import { productChargeRupees, findProductCoupon } from "@/lib/products";
+import { recordPurchase } from "@/lib/purchases";
 
 async function loadProduct(productType, productId) {
   if (productType === "course") {
@@ -76,7 +77,7 @@ async function grantAccess({ productType, productId, ownerId, user, amount, appl
     }, { commissionPercentage, commissionAmount, creatorAmount });
     return;
   }
-  await supabaseAdmin.from("mp_purchases").upsert({
+  await recordPurchase({
     product_type: productType,
     product_id: productId,
     owner_id: ownerId,
@@ -90,7 +91,7 @@ async function grantAccess({ productType, productId, ownerId, user, amount, appl
     commission_percentage: commissionPercentage,
     commission_amount: commissionAmount,
     creator_amount: creatorAmount ?? (amount - commissionAmount),
-  }, { onConflict: "product_type,product_id,buyer_id" });
+  });
 }
 
 export async function POST(req) {

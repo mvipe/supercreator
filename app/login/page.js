@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import BrandLogo from "@/components/BrandLogo";
 
 // Login supports two methods:
 //   • Phone OTP — existing accounts only. A brand-new number is sent to
@@ -110,7 +111,7 @@ function LoginInner() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-paper px-4 py-8">
       <div className="card w-full max-w-md p-6 sm:p-8">
-        <div className="mb-6 font-display text-2xl font-bold">Super<span className="text-brand">Creators</span></div>
+        <div className="mb-6"><BrandLogo size={38} /></div>
 
         <div className="mb-6 flex rounded-[10px] bg-paper p-1">
           {tab("phone", "Phone OTP")}

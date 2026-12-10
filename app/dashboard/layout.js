@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase, apiFetch } from "@/lib/supabase";
 import { fetchMe } from "@/lib/plan";
 import { useAuth } from "@/components/AuthProvider";
+import BrandLogo from "@/components/BrandLogo";
 import { I, ICONS } from "@/components/dashboard/Icons";
 import SubscriptionModal from "@/components/SubscriptionModal";
 import SupportButton from "@/components/SupportButton";
@@ -127,8 +128,7 @@ export default function DashLayout({ children }) {
       <aside className={`fixed inset-y-0 left-0 z-40 flex h-screen w-[85vw] max-w-80 shrink-0 flex-col bg-white text-[#11162c] transition-transform duration-200 md:hidden ${mobileNavOpen ? "translate-x-0" : "-translate-x-full"}`}>
         <div className="flex items-center justify-between px-5 py-5">
           <Link href="/dashboard" className="flex items-center gap-2.5" onClick={() => setMobileNavOpen(false)}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-[linear-gradient(135deg,#7359f4,#4b32c9)] text-white shadow-[0_6px_14px_#7359f440]"><I d={ICONS.bolt} size={17} /></span>
-            <span className="font-display text-lg"><b className="font-bold">Super</b>Creators</span>
+            <BrandLogo size={34} />
           </Link>
           <button aria-label="Close menu" className="rounded-lg p-2 text-[#697595] hover:bg-[#f5f5fb]" onClick={() => setMobileNavOpen(false)}>✕</button>
         </div>
@@ -208,8 +208,7 @@ export default function DashLayout({ children }) {
 
       <aside className="sticky top-0 hidden h-screen w-72 shrink-0 flex-col border-r border-[#edf0f7] bg-white md:flex">
         <Link href="/dashboard" className="flex items-center gap-2.5 px-6 py-6">
-          <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-[linear-gradient(135deg,#7359f4,#4b32c9)] text-white shadow-[0_6px_14px_#7359f440]"><I d={ICONS.bolt} size={17} /></span>
-          <span className="font-display text-lg text-[#11162c]"><b className="font-bold">Super</b>Creators</span>
+          <BrandLogo size={34} />
         </Link>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3.5 pb-4">
           {MAIN.filter((n) => allowed(n.href) && (referOn || n.href !== "/dashboard/refer")).map((n) => <NavLink key={n.href} n={n} theme="light" />)}

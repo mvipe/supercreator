@@ -40,7 +40,7 @@ export async function DELETE(req) {
   const ownerId = await getActiveOwnerId(user);
 
   await supabaseAdmin.from("mp_ig_accounts")
-    .update({ active: false, updated_at: new Date().toISOString() })
+    .update({ active: false, access_token: "", updated_at: new Date().toISOString() }) // token wiped on disconnect
     .eq("user_id", ownerId);
 
   return NextResponse.json({ ok: true });
