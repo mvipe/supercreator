@@ -3,6 +3,8 @@ import { useState } from "react";
 import { apiFetch, supabase } from "@/lib/supabase";
 import { inr } from "@/lib/courseModel";
 import { INDIAN_STATES } from "@/lib/india";
+import { realEmail, tenDigitPhone, razorpayPrefill } from "@/lib/contact";
+import { usePhoneOtp, PhoneOtpControls } from "@/components/checkout/PhoneOtp";
 
 function loadRazorpay() {
   return new Promise((resolve) => {
@@ -35,10 +37,12 @@ export default function CheckoutModal({ productType, productId, title, accent = 
   const guest = !user;
   const qs = questions?.length ? questions : DEFAULT_QUESTIONS;
   const [answers, setAnswers] = useState(() =>
-    Object.fromEntries(qs.map((q) => [q.id, q.type === "phone" ? (user?.user_metadata?.phone || "") : ""])));
+    Object.fromEntries(qs.map((q) => [q.id, q.type === "phone" ? tenDigitPhone(user?.user_metadata?.phone) : q.type === "email" ? realEmail(user?.email) : ""])));
   // Guest identity fields (only used when there's no session).
   const [g, setG] = useState({ email: "", phone: "", state: "", gstin: "" });
   const setGuest = (p) => setG((v) => ({ ...v, ...p }));
+  // Guests verify their mobile number by OTP before paying.
+  const otp = usePhoneOtp(user);
 
   const [coupon, setCoupon] = useState("");
   const [pwyw, setPwyw] = useState(Math.max(price?.min || 99, 99));
@@ -83,6 +87,7 @@ export default function CheckoutModal({ productType, productId, title, accent = 
       if (!isEmail(g.email)) { setErr("Enter a valid email address."); return; }
       if (!String(g.phone).trim()) { setErr("Enter your phone number."); return; }
       if (!g.state) { setErr("Please select your state."); return; }
+      if (!otp.isVerified(g.phone)) { setErr("Verify your phone number with the OTP to continue."); return; }
     } else {
       for (const q of qs) {
         if (q.required && !String(answers[q.id] || "").trim()) { setErr(`Please answer: ${q.label}`); return; }
@@ -95,7 +100,8 @@ export default function CheckoutModal({ productType, productId, title, accent = 
       if (guest) {
         const res = await apiFetch("/api/checkout/guest-order", {
           productType, productId,
-          email: g.email.trim(), phone: g.phone.trim(), state: g.state, gstin: g.gstin,
+          email: g.email.trim(), phone: tenDigitPhone(g.phone), state: g.state, gstin: g.gstin,
+          phoneToken: otp.tokenFor(g.phone),
           coupon: allowCoupon ? (coupon.trim().toUpperCase() || null) : null,
           pwywAmount: price?.isPwyw ? Number(pwyw) : null
         });
@@ -105,7 +111,7 @@ export default function CheckoutModal({ productType, productId, title, accent = 
         const rzp = new window.Razorpay({
           key: res.keyId, order_id: res.orderId, amount: res.amount, currency: "INR",
           name: title, description: "SuperCreators checkout",
-          prefill: { email: g.email.trim(), contact: g.phone.trim() },
+          prefill: razorpayPrefill({ email: g.email, phone: g.phone }),
           theme: { color: accent },
           handler: async (resp) => {
             try { const v = await apiFetch("/api/checkout/guest-verify", resp); await signInGuest(v.tokenHash); onSuccess(); }
@@ -131,7 +137,10 @@ export default function CheckoutModal({ productType, productId, title, accent = 
       const rzp = new window.Razorpay({
         key: res.keyId, order_id: res.orderId, amount: res.amount, currency: "INR",
         name: title, description: "SuperCreators checkout",
-        prefill: { contact: user.user_metadata?.phone || "" },
+        prefill: razorpayPrefill({
+          email: Object.entries(answers).map(([, v]) => v).find((v) => realEmail(v)) || user?.email,
+          phone: user.user_metadata?.phone
+        }),
         theme: { color: accent },
         handler: async (resp) => {
           try { await apiFetch("/api/checkout/verify", resp); onSuccess(); }
@@ -184,6 +193,7 @@ export default function CheckoutModal({ productType, productId, title, accent = 
                   <input className="flex-1 px-3 py-2.5 text-sm outline-none" type="tel" required placeholder="Phone number"
                     value={g.phone} onChange={(e) => setGuest({ phone: e.target.value })} />
                 </div>
+                <div className="mt-2"><PhoneOtpControls otp={otp} phone={g.phone} accent={accent} /></div>
               </div>
               <div>
                 <label className="label">State <span className="req">*</span></label>

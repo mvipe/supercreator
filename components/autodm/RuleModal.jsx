@@ -19,7 +19,7 @@ const blank = {
   once_per_user: false, active: true
 };
 
-export default function RuleModal({ open, rule, account, onClose, onSaved }) {
+export default function RuleModal({ open, rule, preset, account, onClose, onSaved }) {
   const [form, setForm] = useState(blank);
   const [kw, setKw] = useState("");
   const [media, setMedia] = useState(null);
@@ -33,8 +33,8 @@ export default function RuleModal({ open, rule, account, onClose, onSaved }) {
   useEffect(() => {
     if (!open) return;
     setErr(""); setKw(""); setPickingPost(false);
-    setForm(rule ? { ...blank, ...rule, keywords: rule.keywords || [], comment_replies: rule.comment_replies?.length ? rule.comment_replies : DEFAULT_COMMENT_REPLIES } : blank);
-  }, [open, rule]);
+    setForm(rule ? { ...blank, ...rule, keywords: rule.keywords || [], comment_replies: rule.comment_replies?.length ? rule.comment_replies : DEFAULT_COMMENT_REPLIES } : preset ? { ...blank, ...preset } : blank);
+  }, [open, rule, preset]);
 
   async function loadMedia() {
     setPickingPost(true);

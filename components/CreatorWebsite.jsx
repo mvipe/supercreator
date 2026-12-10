@@ -214,7 +214,7 @@ export default function CreatorWebsite({ data, items = [], testimonials = [] }) 
                           </div>
                           {off > 0 && <span className="rounded-md px-2 py-0.5 text-xs font-bold" style={{ background: rgba("#10b981", 0.16), color: "#10b981" }}>Save {off}%</span>}
                         </div>
-                        <Link href={it.href} className="mt-4 flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90" style={{ background: accent }}>Enroll now {IC.arrow}</Link>
+                        <Link href={it.href} className="mt-4 flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold text-white transition-opacity hover:opacity-90" style={{ background: accent }}>{data.cta || it.cta || "Enroll now"} {IC.arrow}</Link>
                       </div>
                     </div>
                   </motion.div>

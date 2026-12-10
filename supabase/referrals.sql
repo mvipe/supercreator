@@ -65,15 +65,13 @@ alter table public.mp_profiles add column if not exists referral_disabled boolea
 create index if not exists mp_profiles_referred_by_idx on public.mp_profiles(referred_by);
 
 -- Approved referral rewards count as earnings, so they're withdrawable.
--- Also: sales now count what the creator KEEPS (creator_amount, net of the
--- platform fee) instead of the gross amount — the old payouts.sql version let
--- a creator withdraw the platform's commission too. Needs revenue_and_covers.sql
--- (bookings.creator_amount) to have been run first.
+-- Same body as payouts.sql plus the referral line — the balance formula for
+-- sales is deliberately unchanged (see fix_wallet_balance.sql).
 create or replace function public.mp_lifetime_earned(p_creator uuid)
 returns bigint language sql stable security definer set search_path = public as $$
   select
-    coalesce((select sum(coalesce(creator_amount, amount)) from public.mp_purchases where owner_id = p_creator), 0)
-    + coalesce((select sum(coalesce(creator_amount, amount)) from public.mp_bookings where owner_id = p_creator and status <> 'cancelled'), 0)
+    coalesce((select sum(amount) from public.mp_purchases where owner_id = p_creator), 0)
+    + coalesce((select sum(amount) from public.mp_bookings where owner_id = p_creator and status <> 'cancelled'), 0)
     + coalesce((select sum(amount) from public.mp_referral_rewards where referrer_id = p_creator and status = 'approved'), 0);
 $$;
 grant execute on function public.mp_lifetime_earned(uuid) to authenticated, service_role;

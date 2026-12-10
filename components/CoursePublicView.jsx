@@ -5,6 +5,8 @@ import { apiFetch } from "@/lib/supabase";
 import { BuiltWithLink, CreatorChip } from "@/components/Branding";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import { INDIAN_STATES } from "@/lib/india";
+import { userContactDefaults, tenDigitPhone } from "@/lib/contact";
+import { usePhoneOtp, PhoneOtpControls } from "@/components/checkout/PhoneOtp";
 
 /**
  * Themed course sales page. Used inside the editor's live preview and on /c/[slug].
@@ -26,8 +28,9 @@ export default function CoursePublicView({ course, mode = "live", onBuy, onPrevi
   // Inline checkout form (SuperProfile-style: buy without an account). Shared by
   // the mobile and desktop buy cards so both stay in sync.
   const [form, setForm] = useState({
-    email: user?.email || "",
-    phone: user?.user_metadata?.phone || "",
+    // Never pre-fill the internal phone-login alias email or a "91…" phone.
+    email: userContactDefaults(user).email,
+    phone: userContactDefaults(user).phone,
     state: "",
     gstin: "",
     addon: false,
@@ -35,6 +38,9 @@ export default function CoursePublicView({ course, mode = "live", onBuy, onPrevi
     pwyw: Math.max(course.pricing?.minPrice || 99, 99)
   });
   const setF = (patch) => setForm((f) => ({ ...f, ...patch }));
+  // Buyers verify their mobile number with an OTP before paying.
+  const otp = usePhoneOtp(user);
+  const [otpErr, setOtpErr] = useState("");
 
   // Coupon codes — buyers can enter one at checkout, just like every other
   // product. `quote` holds the discounted total returned by the server.
@@ -111,7 +117,14 @@ export default function CoursePublicView({ course, mode = "live", onBuy, onPrevi
     function submit(e) {
       e.preventDefault();
       if (preview) return;
-      onBuy?.(form);
+      if (!otp.isVerified(form.phone)) {
+        setOtpErr(tenDigitPhone(form.phone).length === 10
+          ? "Verify your phone number with the OTP to continue."
+          : "Enter your 10-digit mobile number and verify it with an OTP.");
+        return;
+      }
+      setOtpErr("");
+      onBuy?.({ ...form, phone: tenDigitPhone(form.phone), phoneToken: otp.tokenFor(form.phone) });
     }
 
     return (
@@ -140,13 +153,15 @@ export default function CoursePublicView({ course, mode = "live", onBuy, onPrevi
         ) : (
           <form onSubmit={submit} className="mt-4 space-y-3">
             {!user && <p className="text-xs" style={{ color: muted }}>Access to this purchase will be sent to this email</p>}
-            <input className={inputCls} style={inputStyle} type="email" required placeholder="Email address"
+            <input className={inputCls} style={inputStyle} type="email" required={!user} placeholder={user ? "Email address (optional)" : "Email address"}
               value={form.email} onChange={(e) => setF({ email: e.target.value })} />
             <div className="flex items-stretch overflow-hidden rounded-[10px] border" style={{ borderColor: border }}>
               <span className="flex items-center px-3 text-sm" style={{ background: dark ? "#2a2a2a" : "#F4F1EA", color: muted }}>+91</span>
               <input className="flex-1 bg-transparent px-3 py-2.5 text-sm outline-none" style={{ color: text }} type="tel" required
-                placeholder="Phone number" value={form.phone} onChange={(e) => setF({ phone: e.target.value })} />
+                placeholder="Phone number" value={form.phone} maxLength={14}
+                onChange={(e) => { setF({ phone: e.target.value }); setOtpErr(""); }} />
             </div>
+            <PhoneOtpControls otp={otp} phone={form.phone} accent={accent} inputCls={inputCls} inputStyle={inputStyle} muted={muted} disabled={preview} />
             <input className={inputCls} style={inputStyle} type="text" placeholder="GSTIN (optional)"
               value={form.gstin} onChange={(e) => setF({ gstin: e.target.value })} />
             <div className="relative">
@@ -201,9 +216,9 @@ export default function CoursePublicView({ course, mode = "live", onBuy, onPrevi
               </label>
             )}
 
-            {error && <p className="text-sm text-red-500">{error}</p>}
+            {(otpErr || error) && <p className="text-sm text-red-500">{otpErr || error}</p>}
 
-            <button type="submit" disabled={busy || preview}
+            <button type="submit" disabled={busy || preview || (!preview && !otp.isVerified(form.phone))}
               className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
               style={{ background: accent, cursor: preview ? "default" : "pointer" }}>
               {busy ? "Processing…" : (
@@ -213,7 +228,9 @@ export default function CoursePublicView({ course, mode = "live", onBuy, onPrevi
                 </>
               )}
             </button>
-            <p className="text-center text-[11px]" style={{ color: muted }}>Secure payment via Razorpay · no account needed</p>
+            <p className="text-center text-[11px]" style={{ color: muted }}>
+              {!preview && !otp.isVerified(form.phone) ? "Verify your phone number to continue · " : ""}Secure payment via Razorpay
+            </p>
           </form>
         )}
 
