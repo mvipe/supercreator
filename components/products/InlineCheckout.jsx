@@ -3,6 +3,8 @@ import { useState } from "react";
 import { apiFetch, supabase } from "@/lib/supabase";
 import { inr } from "@/lib/courseModel";
 import { INDIAN_STATES } from "@/lib/india";
+import { realEmail, tenDigitPhone, razorpayPrefill, userContactDefaults } from "@/lib/contact";
+import { usePhoneOtp, PhoneOtpControls } from "@/components/checkout/PhoneOtp";
 
 // =============================================================
 // InlineCheckout — the checkout form embedded straight into a product's buy
@@ -50,13 +52,16 @@ export default function InlineCheckout({
   const guest = !user;
 
   const [form, setForm] = useState({
-    email: user?.email || "",
-    phone: user?.user_metadata?.phone || "",
+    // Never pre-fill the internal phone-login alias email or a "91…" phone.
+    email: userContactDefaults(user).email,
+    phone: userContactDefaults(user).phone,
     state: "",
     gstin: "",
     pwyw: Math.max(price?.min || 99, 99)
   });
   const setF = (patch) => setForm((f) => ({ ...f, ...patch }));
+  // Guests verify their mobile number by OTP before paying.
+  const otp = usePhoneOtp(user);
 
   const [coupon, setCoupon] = useState("");
   const [quote, setQuote] = useState(null);       // { base, final, applied }
@@ -95,6 +100,7 @@ export default function InlineCheckout({
       if (!isEmail(form.email)) { setErr("Enter a valid email address."); return; }
       if (!String(form.phone).trim()) { setErr("Enter your phone number."); return; }
       if (!form.state) { setErr("Please select your state."); return; }
+      if (!otp.isVerified(form.phone)) { setErr("Verify your phone number with the OTP to continue."); return; }
     }
     if (price?.isPwyw && Number(form.pwyw) < (price.min || 1)) {
       setErr(`Enter at least ${inr(price.min || 1)}.`); return;
@@ -109,7 +115,8 @@ export default function InlineCheckout({
       if (guest) {
         const res = await apiFetch("/api/checkout/guest-order", {
           productType, productId,
-          email: form.email.trim(), phone: form.phone.trim(), state: form.state, gstin: form.gstin,
+          email: form.email.trim(), phone: tenDigitPhone(form.phone), state: form.state, gstin: form.gstin,
+          phoneToken: otp.tokenFor(form.phone),
           coupon: couponCode, pwywAmount
         });
         if (res.free) { await signInGuest(res.tokenHash); onSuccess?.(); return; }
@@ -118,7 +125,7 @@ export default function InlineCheckout({
         const rzp = new window.Razorpay({
           key: res.keyId, order_id: res.orderId, amount: res.amount, currency: "INR",
           name: title, description: "SuperCreators checkout",
-          prefill: { email: form.email.trim(), contact: form.phone.trim() },
+          prefill: razorpayPrefill({ email: form.email, phone: form.phone }),
           theme: { color: accent },
           handler: async (resp) => {
             try { const v = await apiFetch("/api/checkout/guest-verify", resp); await signInGuest(v.tokenHash); onSuccess?.(); }
@@ -136,8 +143,8 @@ export default function InlineCheckout({
         productType, productId, meta,
         coupon: couponCode, pwywAmount,
         answers: [
-          { label: "Email", value: form.email || user?.email || "" },
-          { label: "Phone", value: form.phone || user?.user_metadata?.phone || "" },
+          { label: "Email", value: realEmail(form.email) || realEmail(user?.email) },
+          { label: "Phone", value: tenDigitPhone(form.phone || user?.user_metadata?.phone) },
           ...(form.state ? [{ label: "State", value: form.state }] : []),
           ...(form.gstin ? [{ label: "GSTIN", value: form.gstin }] : [])
         ]
@@ -148,7 +155,7 @@ export default function InlineCheckout({
       const rzp = new window.Razorpay({
         key: res.keyId, order_id: res.orderId, amount: res.amount, currency: "INR",
         name: title, description: "SuperCreators checkout",
-        prefill: { email: form.email || user?.email || "", contact: form.phone || user?.user_metadata?.phone || "" },
+        prefill: razorpayPrefill({ email: form.email || user?.email, phone: form.phone || user?.user_metadata?.phone }),
         theme: { color: accent },
         handler: async (resp) => {
           try { await apiFetch("/api/checkout/verify", resp); onSuccess?.(); }
@@ -173,7 +180,7 @@ export default function InlineCheckout({
       )}
 
       <input
-        className="input" type="email" required={!preview} placeholder="Email address"
+        className="input" type="email" required={!preview && guest} placeholder={guest ? "Email address" : "Email address (optional)"}
         value={form.email} onChange={(e) => setF({ email: e.target.value })} disabled={preview}
       />
 
@@ -184,6 +191,7 @@ export default function InlineCheckout({
           placeholder="Phone number" value={form.phone} onChange={(e) => setF({ phone: e.target.value })} disabled={preview}
         />
       </div>
+      {guest && <PhoneOtpControls otp={otp} phone={form.phone} accent={accent} disabled={preview} />}
 
       <input
         className="input" type="text" placeholder="GSTIN (optional)"
@@ -235,7 +243,7 @@ export default function InlineCheckout({
       {err && <p className="text-sm text-danger">{err}</p>}
 
       <button
-        type="submit" disabled={busy || preview}
+        type="submit" disabled={busy || preview || (guest && !otp.isVerified(form.phone))}
         className="flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-sm font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
         style={{ background: accent, cursor: preview ? "default" : "pointer" }}
       >

@@ -9,6 +9,7 @@
  *   </LegalLayout>
  */
 import Link from "next/link";
+import BrandLogo from "@/components/BrandLogo";
 import { Fraunces, Inter, Lexend } from "next/font/google";
 import { motion, useReducedMotion } from "framer-motion";
 
@@ -109,10 +110,9 @@ function Nav() {
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Link
           href="/"
-          className="text-xl font-bold"
-          style={{ fontFamily: "var(--font-headline)", color: T.ink }}
+          aria-label="SuperCreators home"
         >
-          Super<span style={{ color: T.brand }}>Creators</span>
+          <BrandLogo size={34} />
         </Link>
         <Link
           href="/"
@@ -146,10 +146,9 @@ export function SiteFooter() {
         <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
           <Link
             href="/"
-            className="font-bold"
-            style={{ fontFamily: "var(--font-headline)", color: T.ink }}
+            aria-label="SuperCreators home"
           >
-            Super<span style={{ color: T.brand }}>Creators</span>
+            <BrandLogo size={28} />
           </Link>
 
           <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
