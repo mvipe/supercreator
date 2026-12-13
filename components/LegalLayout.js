@@ -10,25 +10,17 @@
  */
 import Link from "next/link";
 import BrandLogo from "@/components/BrandLogo";
-import { Fraunces, Inter, Lexend } from "next/font/google";
 import { motion, useReducedMotion } from "framer-motion";
 
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  style: ["normal", "italic"],
-  variable: "--font-display",
-});
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-body",
-});
-const lexend = Lexend({
-  subsets: ["latin"],
-  weight: ["700", "800"],
-  variable: "--font-headline",
-});
+// Fonts load from a plain stylesheet instead of next/font/google: next/font
+// downloads Google Fonts at BUILD time, and a hiccup there fails the whole
+// deploy ("An error occurred in next/font"). This can't break the build.
+const FONTS_HREF = "https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Inter:wght@400;500;600;700&family=Lexend:wght@700;800&display=swap";
+const FONT_VARS = {
+  "--font-display": "'Fraunces', Georgia, serif",
+  "--font-body": "'Inter', ui-sans-serif, system-ui, sans-serif",
+  "--font-headline": "'Lexend', ui-sans-serif, system-ui, sans-serif"
+};
 
 export const T = {
   ink: "#0B1220",
@@ -184,9 +176,11 @@ export default function LegalLayout({ title, updated, intro, children }) {
 
   return (
     <main
-      className={`${fraunces.variable} ${inter.variable} ${lexend.variable} min-h-screen`}
-      style={{ background: T.paper, fontFamily: "var(--font-body)" }}
+      className="min-h-screen"
+      style={{ ...FONT_VARS, background: T.paper, fontFamily: "var(--font-body)" }}
     >
+      {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+      <link rel="stylesheet" href={FONTS_HREF} />
       <Nav />
 
       {/* Header band */}

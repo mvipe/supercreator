@@ -118,6 +118,10 @@ export default function ConnectPanel({ status, onChange }) {
             <div className="mt-5 rounded-[10px] border border-line bg-paper p-4 text-sm">
               <div className="font-semibold">Instagram connection is being set up</div>
               <p className="mt-1 text-inkmuted">Please try again in a little while.</p>
+              <details className="mt-2 text-xs text-inkmuted">
+                <summary className="cursor-pointer font-semibold">Technical details (for the site admin)</summary>
+                <p className="mt-1 break-words">{status.oauthProblem}</p>
+              </details>
             </div>
           ) : (
             <button onClick={connect} disabled={busy || status?.oauth === false}
