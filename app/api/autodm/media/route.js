@@ -12,7 +12,7 @@ export async function GET(req) {
   const ownerId = await getActiveOwnerId(user);
 
   const { data: account } = await supabaseAdmin
-    .from("mp_ig_accounts").select("*").eq("user_id", ownerId).eq("active", true).maybeSingle();
+    .from("mp_ig_accounts").select("*").eq("user_id", ownerId).eq("active", true).order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (!account) return NextResponse.json({ error: "Connect your Instagram account first." }, { status: 400 });
 
   try {

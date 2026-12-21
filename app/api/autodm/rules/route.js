@@ -11,19 +11,22 @@ async function ctx(req) {
   if (!user) return { error: NextResponse.json({ error: "Please sign in first." }, { status: 401 }) };
   const ownerId = await getActiveOwnerId(user);
   const { data: account } = await supabaseAdmin
-    .from("mp_ig_accounts").select("id").eq("user_id", ownerId).eq("active", true).maybeSingle();
+    .from("mp_ig_accounts").select("id,access_token,token_kind").eq("user_id", ownerId).eq("active", true).order("updated_at", { ascending: false }).limit(1).maybeSingle();
   return { ownerId, account };
 }
 
 /** GET — every automation for this creator, newest first. */
 export async function GET(req) {
-  const { error, ownerId } = await ctx(req);
+  const { error, ownerId, account } = await ctx(req);
   if (error) return error;
+  // Each Instagram account has its own automations — show only the connected one's.
+  if (!account) return NextResponse.json({ rules: [] });
 
   const { data, error: dbErr } = await supabaseAdmin
     .from("mp_autodm_rules")
     .select("*")
     .eq("user_id", ownerId)
+    .eq("ig_account_id", account.id)
     .order("created_at", { ascending: false });
 
   if (dbErr) return NextResponse.json({ error: dbErr.message }, { status: 400 });
@@ -32,10 +35,8 @@ export async function GET(req) {
   const rules = data || [];
   const withPost = rules.filter((r) => r.media_id);
   if (withPost.length) {
-    const { data: acc } = await supabaseAdmin
-      .from("mp_ig_accounts").select("access_token,token_kind").eq("user_id", ownerId).eq("active", true).maybeSingle();
-    if (acc?.access_token) {
-      const fresh = await freshThumbnails(acc, withPost.map((r) => r.media_id));
+    if (account.access_token) {
+      const fresh = await freshThumbnails(account, withPost.map((r) => r.media_id));
       for (const r of withPost) {
         const url = fresh[String(r.media_id)];
         if (url && url !== r.media_thumbnail) {

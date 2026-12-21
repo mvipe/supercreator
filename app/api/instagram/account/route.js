@@ -20,6 +20,8 @@ export async function GET(req) {
     .select("*")
     .eq("user_id", ownerId)
     .eq("active", true)
+    .order("updated_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
 
   let data = full ? pick(full) : null;

@@ -10,12 +10,20 @@ export async function GET(req) {
   if (!user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
   const ownerId = await getActiveOwnerId(user);
 
+  const { data: account } = await supabaseAdmin
+    .from("mp_ig_accounts").select("id").eq("user_id", ownerId).eq("active", true)
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (!account) {
+    return NextResponse.json({ logs: [], stats: { sent: 0, failed: 0, skipped: 0, window: "30d" } });
+  }
+
   const limit = Math.min(Number(new URL(req.url).searchParams.get("limit") || 100), 300);
 
   const { data: logs } = await supabaseAdmin
     .from("mp_autodm_logs")
     .select("id,rule_id,media_id,commenter_username,comment_text,matched_keyword,status,error,created_at")
     .eq("user_id", ownerId)
+    .eq("ig_account_id", account.id)
     .order("created_at", { ascending: false })
     .limit(limit);
 
@@ -25,6 +33,7 @@ export async function GET(req) {
       .from("mp_autodm_logs")
       .select("id", { count: "exact", head: true })
       .eq("user_id", ownerId)
+      .eq("ig_account_id", account.id)
       .gte("created_at", since)
       .in("status", status);
     return count || 0;

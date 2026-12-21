@@ -15,7 +15,7 @@ export async function POST(req) {
   if (!user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
   const ownerId = await getActiveOwnerId(user);
 
-  const { data: acc } = await supabaseAdmin.from("mp_ig_accounts").select("*").eq("user_id", ownerId).eq("active", true).maybeSingle();
+  const { data: acc } = await supabaseAdmin.from("mp_ig_accounts").select("*").eq("user_id", ownerId).eq("active", true).order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (!acc?.access_token) return NextResponse.json({ error: "Connect Instagram first." }, { status: 400 });
   const token = acc.access_token;
   const results = [];

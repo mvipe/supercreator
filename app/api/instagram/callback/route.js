@@ -45,6 +45,13 @@ export async function GET(req) {
       .eq("ig_user_id", info.ig_user_id)
       .neq("user_id", userId);
 
+    // One connected account per creator: switching accounts retires the old one,
+    // otherwise its row keeps winning and the dashboard shows the old profile.
+    await supabaseAdmin.from("mp_ig_accounts")
+      .update({ active: false, access_token: "", updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .neq("ig_user_id", info.ig_user_id);
+
     const row = {
       user_id: userId,
       ig_user_id: info.ig_user_id,
@@ -66,6 +73,7 @@ export async function GET(req) {
     if (error && /ig_app_scoped_id/.test(error.message || "")) ({ error } = await upsert(row));
 
     if (error) return back(req, { error: error.message });
+
 
     // Without this Meta never sends this account's comments to our webhook.
     try {

@@ -17,10 +17,16 @@ export async function POST(req) {
 
   const { comment = "", media_id = null } = await req.json().catch(() => ({}));
 
+  const { data: account } = await supabaseAdmin
+    .from("mp_ig_accounts").select("id").eq("user_id", ownerId).eq("active", true)
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (!account) return NextResponse.json({ matched: false });
+
   const { data: rules } = await supabaseAdmin
     .from("mp_autodm_rules")
     .select("*")
     .eq("user_id", ownerId)
+    .eq("ig_account_id", account.id)
     .eq("active", true)
     .order("created_at", { ascending: false });
 
