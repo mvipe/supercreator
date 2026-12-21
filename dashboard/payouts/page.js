@@ -25,6 +25,7 @@ export default function Payouts() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [fee, setFee] = useState(null); // { plan, feePercent }
 
   async function load() {
     const [{ data: bal }, { data: prof }, { data: pay }] = await Promise.all([
@@ -38,6 +39,9 @@ export default function Payouts() {
     if (prof?.payout_method?.type) setMethod((m) => ({ ...m, ...prof.payout_method }));
   }
   useEffect(() => { if (user) load(); }, [user]);
+  useEffect(() => { if (user) apiFetch("/api/payouts/fees", undefined, "GET").then(setFee).catch(() => {}); }, [user]);
+  const amt = Number(amount) || 0;
+  const feeAmt = fee ? Math.round(amt * fee.feePercent) / 100 : 0;
 
   const verified = kyc === "verified";
   const hasOpen = rows.some((r) => ["requested", "approved", "processing"].includes(r.status));
@@ -96,6 +100,13 @@ export default function Payouts() {
               <Field label="Amount (₹)" hint={`Min ₹100 · up to ${inr(available / 100)}`}>
                 <input className="input" type="number" min="100" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
               </Field>
+              {fee && amt > 0 && (
+                <div className="rounded-[8px] bg-paper p-3 text-sm">
+                  <div className="flex justify-between text-inkmuted"><span>Payout fee ({fee.feePercent}% · {fee.plan === "pro" ? "Pro" : "Free"} plan)</span><span>− {inr(feeAmt)}</span></div>
+                  <div className="mt-1 flex justify-between font-bold"><span>You&rsquo;ll receive</span><span className="text-teal">{inr(Math.max(0, amt - feeAmt))}</span></div>
+                </div>
+              )}
+              {fee && fee.plan !== "pro" && fee.fees && <p className="-mt-2 text-xs text-inkmuted">Pro creators pay only {fee.fees.pro}% on payouts.</p>}
               <div className="flex gap-2">
                 {["upi", "bank"].map((t) => (
                   <button key={t} onClick={() => setMethod({ ...method, type: t })}
@@ -136,7 +147,7 @@ export default function Payouts() {
           {rows.map((r) => (
             <div key={r.id} className="grid grid-cols-12 items-center gap-4 border-b border-line px-5 py-3.5 text-sm last:border-0">
               <div className="col-span-3">{new Date(r.requested_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</div>
-              <div className="col-span-2 font-semibold">{inr(r.amount / 100)}</div>
+              <div className="col-span-2 font-semibold">{inr(r.amount / 100)}{r.net_amount != null && r.net_amount !== r.amount && <div className="text-[11px] font-normal text-inkmuted">You get {inr(r.net_amount / 100)}</div>}</div>
               <div className="col-span-3 truncate text-inkmuted">{r.method?.type === "upi" ? r.method.upi : `A/C ••${String(r.method?.account || "").slice(-4)}`}</div>
               <div className="col-span-2"><span className={`pill ${STATUS_STYLE[r.status]}`}>{r.status}</span></div>
               <div className="col-span-2 truncate text-inkmuted">{r.reference || "—"}</div>
