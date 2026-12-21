@@ -7,6 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import CheckoutModal from "@/components/CheckoutModal";
 import VisitTracker from "@/components/VisitTracker";
 import { TYPE_META, productPrice } from "@/lib/products";
+import { setActivePixel, productParams } from "@/lib/metaPixel";
 
 // A browser-local record that "this device already paid for this product".
 // It's what stops a mobile buyer being asked to pay again after a refresh
@@ -48,8 +49,11 @@ export default function PublicProductPage({ type, View }) {
 
         // Whose page is this? Drives the clickable creator chip in the header.
         const { data: prof } = await supabase.from("mp_profiles")
-          .select("display_name, full_name, business_name, avatar_url, username")
+          .select("display_name, full_name, business_name, avatar_url, username, fb_pixel")
           .eq("user_id", data.owner_id).maybeSingle();
+        // Meta Pixel: the product's own Pixel ID, else the creator's store pixel.
+        setActivePixel((data.data || {}).metaPixelId || prof?.fb_pixel,
+          productParams({ id: data.id, title: data.title, type, value: productPrice(type, data.data || {}) }));
         if (prof) {
           setCreator({
             name: prof.business_name || prof.display_name || prof.full_name || (prof.username ? `@${prof.username}` : ""),

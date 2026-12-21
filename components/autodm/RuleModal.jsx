@@ -110,7 +110,7 @@ export default function RuleModal({ open, rule, preset, account, onClose, onSave
 
               {form.media_id && form.media_thumbnail && !pickingPost && (
                 <div className="mt-3 flex items-center gap-3 rounded-[10px] border border-line p-2.5">
-                  <img src={form.media_thumbnail} alt="" className="h-12 w-12 rounded object-cover" />
+                  <img src={form.media_thumbnail} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="h-12 w-12 rounded object-cover" />
                   <div className="min-w-0 flex-1 truncate text-sm text-inkmuted">{form.media_caption || "Selected post"}</div>
                   <button type="button" onClick={loadMedia} className="text-sm font-semibold text-brand">Change</button>
                 </div>
@@ -127,8 +127,13 @@ export default function RuleModal({ open, rule, preset, account, onClose, onSave
                         onClick={() => { set({ media_id: m.id, media_permalink: m.permalink, media_thumbnail: m.thumbnail, media_caption: m.caption.slice(0, 120) }); setPickingPost(false); }}
                         className={`relative aspect-square overflow-hidden rounded-lg border-2 ${form.media_id === m.id ? "border-brand" : "border-transparent"}`}>
                         {m.thumbnail
-                          ? <img src={m.thumbnail} alt="" className="h-full w-full object-cover" />
+                          ? <img src={m.thumbnail} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="h-full w-full object-cover" />
                           : <span className="flex h-full w-full items-center justify-center bg-paper text-xs text-inkmuted">{m.type}</span>}
+                        {(m.type === "REEL" || m.type === "VIDEO" || m.type === "CAROUSEL_ALBUM") && (
+                          <span className="absolute right-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            {m.type === "CAROUSEL_ALBUM" ? "▦" : "▶"}
+                          </span>
+                        )}
                       </button>
                     ))}
                   </div>

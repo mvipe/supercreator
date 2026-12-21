@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import { trackPlatform } from "@/lib/metaPixel";
 import { apiFetch } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { getPlanDetails } from "@/lib/plan";
@@ -87,6 +88,8 @@ export default function SubscriptionModal({ onClose, onSuccess, onFree }) {
           setStatus("Confirming your payment…");
           try {
             await verifyWithRetry(resp);
+            // Meta Pixel: Pro purchase. Same event id as the server (CAPI) → counted once.
+            trackPlatform("Purchase", { value: (res.amount || 0) / 100, currency: "INR", content_name: "SuperCreators Pro", content_type: "product", content_ids: ["pro"] }, resp.razorpay_order_id);
             setStatus("");
             onSuccess?.();
           } catch (ex) {

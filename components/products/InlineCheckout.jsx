@@ -1,4 +1,5 @@
 "use client";
+import { trackActive } from "@/lib/metaPixel";
 import { useState } from "react";
 import { apiFetch, supabase } from "@/lib/supabase";
 import { inr } from "@/lib/courseModel";
@@ -92,6 +93,7 @@ export default function InlineCheckout({
   }
 
   async function pay(e) {
+    trackActive("InitiateCheckout");
     e.preventDefault();
     if (preview) return;
     setErr("");
@@ -119,7 +121,7 @@ export default function InlineCheckout({
           phoneToken: otp.tokenFor(form.phone),
           coupon: couponCode, pwywAmount
         });
-        if (res.free) { await signInGuest(res.tokenHash); onSuccess?.(); return; }
+        if (res.free) { trackActive("CompleteRegistration", { value: 0 }, res.orderId); await signInGuest(res.tokenHash); onSuccess?.(); return; }
         const ok = await loadRazorpay();
         if (!ok) throw new Error("Could not load Razorpay. Check your connection.");
         const rzp = new window.Razorpay({
@@ -128,7 +130,7 @@ export default function InlineCheckout({
           prefill: razorpayPrefill({ email: form.email, phone: form.phone }),
           theme: { color: accent },
           handler: async (resp) => {
-            try { const v = await apiFetch("/api/checkout/guest-verify", resp); await signInGuest(v.tokenHash); onSuccess?.(); }
+            try { const v = await apiFetch("/api/checkout/guest-verify", resp); trackActive("Purchase", { value: (Number(res.amount) || 0) / 100 }, resp.razorpay_order_id); await signInGuest(v.tokenHash); onSuccess?.(); }
             catch (ex) { setErr(ex.message); setBusy(false); }
           },
           modal: { ondismiss: () => setBusy(false) }
@@ -149,7 +151,7 @@ export default function InlineCheckout({
           ...(form.gstin ? [{ label: "GSTIN", value: form.gstin }] : [])
         ]
       });
-      if (res.free) { onSuccess?.(); return; }
+      if (res.free) { trackActive("CompleteRegistration", { value: 0 }, res.orderId); onSuccess?.(); return; }
       const ok = await loadRazorpay();
       if (!ok) throw new Error("Could not load Razorpay. Check your connection.");
       const rzp = new window.Razorpay({
@@ -158,7 +160,7 @@ export default function InlineCheckout({
         prefill: razorpayPrefill({ email: form.email || user?.email, phone: form.phone || user?.user_metadata?.phone }),
         theme: { color: accent },
         handler: async (resp) => {
-          try { await apiFetch("/api/checkout/verify", resp); onSuccess?.(); }
+          try { await apiFetch("/api/checkout/verify", resp); trackActive("Purchase", { value: (Number(res.amount) || 0) / 100 }, resp.razorpay_order_id); onSuccess?.(); }
           catch (ex) { setErr(ex.message); setBusy(false); }
         },
         modal: { ondismiss: () => setBusy(false) }

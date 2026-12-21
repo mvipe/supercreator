@@ -1,4 +1,5 @@
 "use client";
+import { trackActive } from "@/lib/metaPixel";
 import { useState } from "react";
 import { apiFetch, supabase } from "@/lib/supabase";
 import { inr } from "@/lib/courseModel";
@@ -79,6 +80,7 @@ export default function CheckoutModal({ productType, productId, title, accent = 
   }
 
   async function pay(e) {
+    trackActive("InitiateCheckout");
     e.preventDefault();
     setErr("");
 
@@ -114,7 +116,7 @@ export default function CheckoutModal({ productType, productId, title, accent = 
           prefill: razorpayPrefill({ email: g.email, phone: g.phone }),
           theme: { color: accent },
           handler: async (resp) => {
-            try { const v = await apiFetch("/api/checkout/guest-verify", resp); await signInGuest(v.tokenHash); onSuccess(); }
+            try { const v = await apiFetch("/api/checkout/guest-verify", resp); trackActive("Purchase", { value: (Number(res.amount) || 0) / 100 }, resp.razorpay_order_id); await signInGuest(v.tokenHash); onSuccess(); }
             catch (ex) { setErr(ex.message); setBusy(false); }
           },
           modal: { ondismiss: () => setBusy(false) }
@@ -143,7 +145,7 @@ export default function CheckoutModal({ productType, productId, title, accent = 
         }),
         theme: { color: accent },
         handler: async (resp) => {
-          try { await apiFetch("/api/checkout/verify", resp); onSuccess(); }
+          try { await apiFetch("/api/checkout/verify", resp); trackActive("Purchase", { value: (Number(res.amount) || 0) / 100 }, resp.razorpay_order_id); onSuccess(); }
           catch (ex) { setErr(ex.message); setBusy(false); }
         },
         modal: { ondismiss: () => setBusy(false) }

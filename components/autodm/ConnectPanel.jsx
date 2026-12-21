@@ -77,7 +77,7 @@ export default function ConnectPanel({ status, onChange }) {
         <div className="flex flex-wrap items-center gap-4 p-5">
           <span className="rounded-full p-[2.5px]" style={{ background: IG_GRADIENT }}>
             {account.profile_picture_url
-              ? <img src={account.profile_picture_url} alt="" className="h-14 w-14 rounded-full border-[3px] border-white object-cover" />
+              ? <img src={account.profile_picture_url} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="h-14 w-14 rounded-full border-[3px] border-white object-cover" />
               : <span className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white bg-ink text-lg font-bold text-white">{(account.username || "i")[0].toUpperCase()}</span>}
           </span>
           <div className="min-w-0 flex-1">

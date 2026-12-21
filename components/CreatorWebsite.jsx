@@ -1,5 +1,6 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { setActivePixel } from "@/lib/metaPixel";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { inr } from "@/lib/courseModel";
@@ -58,6 +59,8 @@ function rgba(hex, a) {
 const NOISE = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")";
 
 export default function CreatorWebsite({ data, items = [], testimonials = [] }) {
+  // Creator's Meta Pixel (store-level) — PageView for the web-app store.
+  useEffect(() => { if (data?.fbPixel) setActivePixel(data.fbPixel); }, [data?.fbPixel]);
   const { name, bio, avatar, accent, socials, links, username } = data;
   const [dark, setDark] = useState(true);
   const [menu, setMenu] = useState(false);
