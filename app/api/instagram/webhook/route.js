@@ -51,6 +51,7 @@ export async function POST(req) {
       events.push({ igUserId: String(entry.id), value: change.value || {} });
     }
   }
+  console.log(`[autodm] webhook: ${events.length} comment event(s) for account(s) ${[...new Set(events.map((e) => e.igUserId))].join(", ") || "-"}`);
   if (!events.length) {
     console.log("[autodm] webhook received with no comment events:", raw.slice(0, 300));
   }
@@ -80,6 +81,8 @@ async function handleComment({ igUserId, value }) {
     .select("*")
     .eq("ig_user_id", igUserId)
     .eq("active", true)
+    .order("updated_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
   if (!account) {
     const alt = await supabaseAdmin
@@ -87,6 +90,8 @@ async function handleComment({ igUserId, value }) {
       .select("*")
       .eq("ig_app_scoped_id", igUserId)
       .eq("active", true)
+      .order("updated_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
     account = alt.error ? null : alt.data;
   }

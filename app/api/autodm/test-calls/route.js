@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin, getUserFromRequest, getActiveOwnerId } from "@/lib/supabaseAdmin";
-import { graph } from "@/lib/instagram";
+import { graph, readSubscriptions, subscribeWebhooks } from "@/lib/instagram";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +42,25 @@ export async function POST(req) {
   await run("instagram_business_manage_messages", "Read conversations", async () => {
     const c = await graph("me/conversations", { token, params: { platform: "instagram", limit: 5 } });
     return `${(c.data || []).length} conversation(s) read`;
+  });
+
+  // Without this subscription Meta never tells us about new comments on THIS account.
+  await run("webhook", "Comment alerts switched on", async () => {
+    let fields = await readSubscriptions(acc);
+    if (!fields.includes("comments")) {
+      await subscribeWebhooks(acc);
+      fields = await readSubscriptions(acc);
+    }
+    if (!fields.includes("comments")) throw new Error("Instagram didn't accept the subscription. Disconnect and connect this account again.");
+    return `Subscribed: ${fields.join(", ")}`;
+  });
+
+  await run("webhook", "Last comment received from Instagram", async () => {
+    const { data: last } = await supabaseAdmin.from("mp_autodm_logs")
+      .select("created_at,status,error").eq("ig_account_id", acc.id)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!last) throw new Error("None yet. Comment on one of your posts from ANOTHER account, wait 10 seconds and run this again.");
+    return `${new Date(last.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} · ${last.status}${last.error ? " · " + last.error : ""}`;
   });
 
   return NextResponse.json({ ok: results.every((r) => r.ok), results, at: new Date().toISOString() });
