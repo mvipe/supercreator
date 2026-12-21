@@ -13,6 +13,8 @@ export default function AdminSettingsPage() {
     free_plan_commission: 30,
     pro_plan_commission: 10,
     pro_plan_price: 4.99,
+    free_payout_fee: 8,
+    pro_payout_fee: 4,
   });
 
   useEffect(() => {
@@ -60,6 +62,8 @@ export default function AdminSettingsPage() {
             free_plan_commission: Number(loaded.free_plan_commission ?? 30),
             pro_plan_commission: Number(loaded.pro_plan_commission ?? 10),
             pro_plan_price: Number(loaded.pro_plan_price ?? 4.99),
+            free_payout_fee: Number(loaded.free_payout_fee ?? 8),
+            pro_payout_fee: Number(loaded.pro_payout_fee ?? 4),
           });
         }
       }
@@ -102,10 +106,12 @@ export default function AdminSettingsPage() {
           free_plan_commission: Number(loaded.free_plan_commission ?? 30),
           pro_plan_commission: Number(loaded.pro_plan_commission ?? 10),
           pro_plan_price: Number(loaded.pro_plan_price ?? 4.99),
+          free_payout_fee: Number(loaded.free_payout_fee ?? 8),
+          pro_payout_fee: Number(loaded.pro_payout_fee ?? 4),
         });
       }
 
-      setMessage("✓ Settings saved successfully!");
+      setMessage(result.warning ? `✕ ${result.warning}` : "✓ Settings saved successfully!");
       setTimeout(() => setMessage(""), 3000);
     } catch (error) {
       setMessage(`✕ ${error.message}`);
@@ -175,6 +181,24 @@ export default function AdminSettingsPage() {
                     onChange={(e) => setSettings({ ...settings, pro_plan_price: Number(e.target.value) })}
                   />
                 </div>
+              </div>
+
+              <div className="border-t border-line pt-5">
+                <div className="text-sm font-bold text-ink">Payout fee (deducted when a creator withdraws)</div>
+                <p className="mt-1 text-xs text-inkmuted">The admin payout list shows the plan, the fee and the exact amount to transfer.</p>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-semibold text-inkmuted">Free plan (%)</span>
+                    <input type="number" min="0" max="50" step="0.5" className="input w-full" value={settings.free_payout_fee}
+                      onChange={(e) => setSettings({ ...settings, free_payout_fee: Number(e.target.value) })} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-semibold text-inkmuted">Pro plan (%)</span>
+                    <input type="number" min="0" max="50" step="0.5" className="input w-full" value={settings.pro_payout_fee}
+                      onChange={(e) => setSettings({ ...settings, pro_payout_fee: Number(e.target.value) })} />
+                  </label>
+                </div>
+                <p className="mt-2 text-xs text-inkmuted">Example on ₹1,000: Free creator gets ₹{Math.round(1000 - 1000 * (settings.free_payout_fee || 0) / 100)}, Pro creator gets ₹{Math.round(1000 - 1000 * (settings.pro_payout_fee || 0) / 100)}.</p>
               </div>
 
               {message && (

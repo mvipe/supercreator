@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import { sendCreatorPurchase } from "@/lib/creatorCapi";
 import { supabaseAdmin, getUserFromRequest } from "@/lib/supabaseAdmin";
 import { insertBooking } from "@/lib/bookings";
 import { recordPurchase } from "@/lib/purchases";
@@ -20,6 +21,8 @@ export async function POST(req) {
     if (order.status === "paid") return NextResponse.json({ ok: true });
 
     await supabaseAdmin.from("mp_orders").update({ status: "paid", razorpay_payment_id }).eq("id", order.id);
+    // Creator's Meta Pixel via Conversions API (only if they added a CAPI token).
+    await sendCreatorPurchase(req, order, user);
 
     if (order.product_type === "booking") {
       const { data: session } = await supabaseAdmin.from("mp_sessions").select("*").eq("id", order.product_id).single();

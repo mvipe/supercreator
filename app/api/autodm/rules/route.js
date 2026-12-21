@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin, getUserFromRequest, getActiveOwnerId } from "@/lib/supabaseAdmin";
 import { validateRule, DEFAULT_COMMENT_REPLIES } from "@/lib/autodm";
+import { freshThumbnails } from "@/lib/instagram";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +27,26 @@ export async function GET(req) {
     .order("created_at", { ascending: false });
 
   if (dbErr) return NextResponse.json({ error: dbErr.message }, { status: 400 });
-  return NextResponse.json({ rules: data || [] });
+
+  // Stored Instagram thumbnail links expire after a few days — swap in fresh ones.
+  const rules = data || [];
+  const withPost = rules.filter((r) => r.media_id);
+  if (withPost.length) {
+    const { data: acc } = await supabaseAdmin
+      .from("mp_ig_accounts").select("access_token,token_kind").eq("user_id", ownerId).eq("active", true).maybeSingle();
+    if (acc?.access_token) {
+      const fresh = await freshThumbnails(acc, withPost.map((r) => r.media_id));
+      for (const r of withPost) {
+        const url = fresh[String(r.media_id)];
+        if (url && url !== r.media_thumbnail) {
+          r.media_thumbnail = url;
+          supabaseAdmin.from("mp_autodm_rules").update({ media_thumbnail: url }).eq("id", r.id).then(() => {}, () => {});
+        }
+      }
+    }
+  }
+
+  return NextResponse.json({ rules });
 }
 
 /** POST — create an automation. */

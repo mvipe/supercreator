@@ -65,6 +65,12 @@ export default function AutoDM() {
   const [notice, setNotice] = useState({ text: "", ok: true });
   const [test, setTest] = useState({ comment: "", result: null, busy: false });
   const [insights, setInsights] = useState({ data: null, busy: false, loaded: false, error: "" });
+  const [apiTest, setApiTest] = useState({ busy: false, data: null, error: "" });
+  async function runApiTest() {
+    setApiTest({ busy: true, data: null, error: "" });
+    try { setApiTest({ busy: false, data: await apiFetch("/api/autodm/test-calls", {}), error: "" }); }
+    catch (e) { setApiTest({ busy: false, data: null, error: e.message }); }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -207,7 +213,7 @@ export default function AutoDM() {
                     {rules.map((r) => (
                       <div key={r.id} className="card flex flex-wrap items-center gap-4 p-4">
                         {r.media_thumbnail
-                          ? <img src={r.media_thumbnail} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                          ? <img src={r.media_thumbnail} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="h-12 w-12 shrink-0 rounded-lg object-cover" />
                           : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#F3E8FF] text-xl">💬</span>}
 
                         <div className="min-w-0 flex-1">
@@ -257,6 +263,27 @@ export default function AutoDM() {
                     )}
                   </div>
                 )}
+
+                <div className="card mt-6 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-display text-base font-bold">Instagram connection check</h3>
+                      <p className="mt-0.5 text-sm text-inkmuted">Checks profile, comments and messages access for @{account?.username}. Nothing is posted or sent.</p>
+                    </div>
+                    <button onClick={runApiTest} disabled={apiTest.busy} className="btn-ghost">{apiTest.busy ? "Checking…" : "Run check"}</button>
+                  </div>
+                  {apiTest.error && <p className="mt-3 text-sm text-danger">{apiTest.error}</p>}
+                  {apiTest.data && (
+                    <ul className="mt-3 space-y-2">
+                      {apiTest.data.results.map((r) => (
+                        <li key={r.permission} className="flex items-start gap-3 rounded-[10px] bg-paper p-3 text-sm">
+                          <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white ${r.ok ? "bg-teal" : "bg-danger"}`}>{r.ok ? "✓" : "!"}</span>
+                          <span className="min-w-0"><b>{r.label}</b> <code className="text-[11px] text-inkmuted">{r.permission}</code><span className={`block text-xs ${r.ok ? "text-inkmuted" : "text-danger"}`}>{r.detail}</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
 
                 {tab === "activity" && (
                   <div className="card mt-5 overflow-x-auto">

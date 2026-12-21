@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin, getUserFromRequest, isBlocked, kycStatus, getActiveOwnerId } from "@/lib/supabaseAdmin";
+import { getPayoutFees, proMap, splitPayout } from "@/lib/payoutFees";
 
 const MIN_PAYOUT_PAISE = 10000; // ₹100
 
@@ -43,9 +44,15 @@ export async function POST(req) {
     const available = await availablePaise(ownerId);
     if (paise > available) return NextResponse.json({ error: `You can withdraw up to ₹${(available / 100).toLocaleString("en-IN")}.` }, { status: 400 });
 
-    const { data, error } = await supabaseAdmin.from("mp_payouts").insert({
-      creator_id: ownerId, amount: paise, method: m, creator_note: note || null, status: "requested"
+    // Lock in the plan + fee at request time (Free / Pro payout fee).
+    const [fees, pro] = await Promise.all([getPayoutFees(), proMap([ownerId])]);
+    const split = splitPayout(paise, !!pro[ownerId], fees);
+    const base = { creator_id: ownerId, amount: paise, method: m, creator_note: note || null, status: "requested" };
+    let { data, error } = await supabaseAdmin.from("mp_payouts").insert({
+      ...base, plan: split.plan, fee_percent: split.feePercent, fee_amount: split.feeAmount, net_amount: split.netAmount
     }).select("*").single();
+    // Fee columns not migrated yet (supabase/payout_fees_and_ads.sql) — still accept the request.
+    if (error && /plan|fee_|net_amount|schema cache/i.test(error.message || "")) ({ data, error } = await supabaseAdmin.from("mp_payouts").insert(base).select("*").single());
     if (error) throw error;
 
     await supabaseAdmin.from("mp_profiles").update({ payout_method: m }).eq("user_id", ownerId);

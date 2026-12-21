@@ -32,8 +32,12 @@ export async function POST(req) {
   const raw = await req.text();
 
   if (igAppSecret()) {
-    const { ok } = verifySignature(raw, req.headers.get("x-hub-signature-256"));
-    if (!ok) return new Response("Invalid signature", { status: 401 });
+    const { ok, reason } = verifySignature(raw, req.headers.get("x-hub-signature-256"));
+    if (!ok) {
+      // Visible in Vercel → Logs. "mismatch" = the secret in env isn't the one Meta signs with.
+      console.error(`[autodm] webhook rejected: signature ${reason}. Set META_APP_SECRET (Settings -> Basic) alongside INSTAGRAM_APP_SECRET.`);
+      return new Response("Invalid signature", { status: 401 });
+    }
   }
 
   let payload;
@@ -42,9 +46,13 @@ export async function POST(req) {
   const events = [];
   for (const entry of payload.entry || []) {
     for (const change of entry.changes || []) {
-      if (change.field !== "comments") continue;
+      // Instagram Login sends "comments" (and "live_comments" on lives).
+      if (change.field !== "comments" && change.field !== "live_comments") continue;
       events.push({ igUserId: String(entry.id), value: change.value || {} });
     }
+  }
+  if (!events.length) {
+    console.log("[autodm] webhook received with no comment events:", raw.slice(0, 300));
   }
 
   // Bounded work per delivery — Meta expects a quick answer.
@@ -65,14 +73,27 @@ async function handleComment({ igUserId, value }) {
 
   if (!commentId) return;
 
-  // 1. Whose account is this?
-  const { data: account } = await supabaseAdmin
+  // 1. Whose account is this? Meta sends the professional account id, but
+  //    fall back to the app-scoped id in case this account was saved with it.
+  let { data: account } = await supabaseAdmin
     .from("mp_ig_accounts")
     .select("*")
     .eq("ig_user_id", igUserId)
     .eq("active", true)
     .maybeSingle();
-  if (!account) return;                       // not a connected creator
+  if (!account) {
+    const alt = await supabaseAdmin
+      .from("mp_ig_accounts")
+      .select("*")
+      .eq("ig_app_scoped_id", igUserId)
+      .eq("active", true)
+      .maybeSingle();
+    account = alt.error ? null : alt.data;
+  }
+  if (!account) {
+    console.warn(`[autodm] comment for IG account ${igUserId}, but no active connected account matches it.`);
+    return;
+  }
 
   // 2. Never answer ourselves (the creator's own replies come through too).
   if (fromId && fromId === String(account.ig_user_id)) return;
@@ -89,7 +110,10 @@ async function handleComment({ igUserId, value }) {
     comment_text: commentText,
     status: "skipped"
   });
-  if (claimErr) return;                        // already handled
+  if (claimErr) {                              // duplicate delivery (or a DB problem — log it)
+    if (!/duplicate|unique/i.test(claimErr.message || "")) console.error("[autodm] could not log comment:", claimErr.message);
+    return;
+  }
 
   const finish = (patch) =>
     supabaseAdmin.from("mp_autodm_logs").update(patch).eq("comment_id", commentId);

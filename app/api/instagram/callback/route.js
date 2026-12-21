@@ -1,5 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { readState, exchangeCode, exchangeLongLived, fetchAccount, redirectUri, originFrom, publicOrigin } from "@/lib/instagram";
+import { readState, exchangeCode, exchangeLongLived, fetchAccount, redirectUri, originFrom, publicOrigin, subscribeWebhooks } from "@/lib/instagram";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -66,6 +66,16 @@ export async function GET(req) {
     if (error && /ig_app_scoped_id/.test(error.message || "")) ({ error } = await upsert(row));
 
     if (error) return back(req, { error: error.message });
+
+    // Without this Meta never sends this account's comments to our webhook.
+    try {
+      await subscribeWebhooks({ access_token: long.access_token, token_kind: "instagram" });
+    } catch (err) {
+      await supabaseAdmin.from("mp_ig_accounts")
+        .update({ last_error: `Connected, but comment alerts couldn't be switched on: ${err.message}` })
+        .eq("user_id", userId).eq("ig_user_id", info.ig_user_id);
+    }
+
     return back(req, { connected: info.username || "1" });
   } catch (err) {
     return back(req, { error: err.message || "Could not finish connecting Instagram." });

@@ -9,6 +9,7 @@ import NotificationsPanel from "@/components/admin/NotificationsPanel";
 import ProCreatorsPanel from "@/components/admin/ProCreatorsPanel";
 import ReferralsPanel from "@/components/admin/ReferralsPanel";
 import LandingPanel from "@/components/admin/LandingPanel";
+import ProfitPanel from "@/components/admin/ProfitPanel";
 
 const PAYOUT_TABS = ["requested", "approved", "processing", "paid", "rejected", "all"];
 const STATUS_STYLE = {
@@ -53,7 +54,7 @@ export default function AdminPanel() {
         {/* Tabs: their own full-width, horizontally-scrollable row on mobile;
             inline next to the title on desktop. */}
         <nav className="order-3 -mx-4 flex w-full gap-1 overflow-x-auto px-4 pb-0.5 sm:order-none sm:mx-0 sm:ml-6 sm:w-auto sm:overflow-visible sm:px-0">
-          {[["payouts", "Payouts"], ["tutorials", "Tutorials"], ...(staff ? [["creators", "Creators"], ["pro", "Pro Creators"], ["leaderboard", "Leaderboard"], ["kyc", "KYC"], ["referrals", "Refer & Earn"], ["landing", "Landing page"], ["notifications", "Notifications"]] : [])].map(([id, label]) => (
+          {[["payouts", "Payouts"], ["tutorials", "Tutorials"], ...(staff ? [["profit", "Ads & Profit"], ["creators", "Creators"], ["pro", "Pro Creators"], ["leaderboard", "Leaderboard"], ["kyc", "KYC"], ["referrals", "Refer & Earn"], ["landing", "Landing page"], ["notifications", "Notifications"]] : [])].map(([id, label]) => (
             <button key={id} onClick={() => setSection(id)}
               className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors sm:px-4 ${section === id ? "bg-white/10 text-white" : "text-white/55 hover:text-white"}`}>
               {label}
@@ -73,6 +74,7 @@ export default function AdminPanel() {
         : section === "referrals" ? <ReferralsPanel />
         : section === "leaderboard" ? <LeaderboardPanel />
         : section === "kyc" ? <KycReviewPanel />
+        : section === "profit" ? <ProfitPanel />
         : section === "landing" ? <LandingPanel />
         : section === "notifications" ? <NotificationsPanel />
         : <TutorialsPanel setDenied={() => setState("denied")} denied={state === "denied"} />}
@@ -140,9 +142,13 @@ function PayoutsPanel({ setDenied, denied }) {
             <div key={p.id} className="card p-5">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-display text-xl font-bold">{inr(p.amount / 100)}</span>
                     <span className={`pill ${STATUS_STYLE[p.status]}`}>{p.status}</span>
+                    <span className={`pill font-bold uppercase ${p.plan === "pro" ? "bg-[#F3E8FF] text-[#7C3AED]" : "bg-paper text-inkmuted"}`}
+                      title={p.currentPlan && p.currentPlan !== p.plan ? `Requested on ${p.plan}, now on ${p.currentPlan}` : ""}>
+                      {p.plan === "pro" ? "★ Pro plan" : "Free plan"}
+                    </span>
                   </div>
                   <div className="mt-1 text-sm text-inkmuted">
                     {p.creator?.display_name || "Creator"} {p.creator?.username && <>· @{p.creator.username}</>} · {new Date(p.requested_at).toLocaleString("en-IN")}
@@ -152,6 +158,14 @@ function PayoutsPanel({ setDenied, denied }) {
                   </div>
                   {p.creator_note && <div className="mt-1 text-sm text-inkmuted">Creator note: {p.creator_note}</div>}
                 </div>
+                {p.net_amount != null && (
+                  <div className="min-w-[230px] rounded-[10px] border border-line bg-paper p-3.5 text-sm">
+                    <div className="flex justify-between text-inkmuted"><span>Requested</span><span>{inr(p.amount / 100)}</span></div>
+                    <div className="mt-1 flex justify-between text-inkmuted"><span>Payout fee ({p.fee_percent}% · {p.plan})</span><span>− {inr(p.fee_amount / 100)}</span></div>
+                    <div className="mt-2 flex justify-between border-t border-line pt-2 font-bold"><span>Transfer to creator</span><span className="text-teal">{inr(p.net_amount / 100)}</span></div>
+                    {!p.feeSnapshot && <div className="mt-1.5 text-[11px] text-inkmuted">Calculated from the current plan.</div>}
+                  </div>
+                )}
               </div>
               {["requested", "approved", "processing"].includes(p.status) && (
                 <div className="mt-4 border-t border-line pt-4">

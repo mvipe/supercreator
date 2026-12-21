@@ -25,7 +25,7 @@ export async function GET(req) {
     // Get platform settings
     const { data: settings } = await supabaseAdmin
       .from("mp_platform_settings")
-      .select("free_plan_commission, pro_plan_commission, pro_plan_price")
+      .select("*")
       .maybeSingle();
 
     const defaultSettings = {
@@ -40,6 +40,8 @@ export async function GET(req) {
         free_plan_commission: Number(settingsObj.free_plan_commission ?? 30),
         pro_plan_commission: Number(settingsObj.pro_plan_commission ?? 10),
         pro_plan_price: Number(settingsObj.pro_plan_price ?? 4.99),
+        free_payout_fee: Number(settingsObj.free_payout_fee ?? 8),
+        pro_payout_fee: Number(settingsObj.pro_payout_fee ?? 4),
       },
     });
   } catch (error) {
@@ -67,7 +69,8 @@ export async function POST(req) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    const { free_plan_commission, pro_plan_commission, pro_plan_price } = await req.json();
+    const { free_plan_commission, pro_plan_commission, pro_plan_price, free_payout_fee, pro_payout_fee } = await req.json();
+    const fee = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 50 ? Number(v) : d);
 
     // Validate commission rates
     if (
@@ -87,30 +90,33 @@ export async function POST(req) {
     }
 
     // Upsert settings (if exists, update; if not, insert)
-    const { data: settings, error } = await supabaseAdmin
-      .from("mp_platform_settings")
-      .upsert(
-        {
-          id: 1, // Single settings record
-          free_plan_commission,
-          pro_plan_commission,
-          pro_plan_price,
-          updated_at: new Date().toISOString(),
-          updated_by: user.id,
-        },
-        { onConflict: "id" }
-      )
-      .select()
-      .single();
+    const base = {
+      id: 1, // Single settings record
+      free_plan_commission,
+      pro_plan_commission,
+      pro_plan_price,
+      updated_at: new Date().toISOString(),
+      updated_by: user.id,
+    };
+    const save = (row) => supabaseAdmin.from("mp_platform_settings").upsert(row, { onConflict: "id" }).select().single();
+    let { data: settings, error } = await save({ ...base, free_payout_fee: fee(free_payout_fee, 8), pro_payout_fee: fee(pro_payout_fee, 4) });
+    let warning = null;
+    if (error && /payout_fee|schema cache/i.test(error.message || "")) {
+      ({ data: settings, error } = await save(base));
+      warning = "Saved, but payout fees need supabase/payout_fees_and_ads.sql — run it in Supabase.";
+    }
 
     if (error) throw error;
 
     return NextResponse.json({
       success: true,
+      warning,
       settings: {
         free_plan_commission: Number(settings.free_plan_commission ?? 30),
         pro_plan_commission: Number(settings.pro_plan_commission ?? 10),
         pro_plan_price: Number(settings.pro_plan_price ?? 4.99),
+        free_payout_fee: Number(settings.free_payout_fee ?? 8),
+        pro_payout_fee: Number(settings.pro_payout_fee ?? 4),
       },
     });
   } catch (error) {

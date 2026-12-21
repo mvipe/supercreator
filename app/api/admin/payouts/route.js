@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin, getUserFromRequest, isStaff } from "@/lib/supabaseAdmin";
+import { getPayoutFees, proMap, splitPayout } from "@/lib/payoutFees";
 
 const NEXT_STATUS = ["approved", "processing", "paid", "rejected"];
 
@@ -27,8 +28,24 @@ export async function GET(req) {
     .select("user_id, username, display_name").in("user_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
   const byId = Object.fromEntries((profiles || []).map((p) => [p.user_id, p]));
 
-  const rows = payouts.map((p) => ({ ...p, creator: byId[p.creator_id] || null }));
-  return NextResponse.json({ payouts: rows });
+  // Plan + fee: the snapshot saved at request time; older requests are
+  // calculated from the creator's current plan.
+  const [fees, pro] = await Promise.all([getPayoutFees(), proMap(ids)]);
+  const rows = payouts.map((p) => {
+    const live = splitPayout(p.amount, !!pro[p.creator_id], fees);
+    const snap = p.fee_percent != null && p.net_amount != null;
+    return {
+      ...p,
+      creator: byId[p.creator_id] || null,
+      plan: p.plan || live.plan,
+      currentPlan: live.plan,
+      fee_percent: snap ? Number(p.fee_percent) : live.feePercent,
+      fee_amount: snap ? Number(p.fee_amount) : live.feeAmount,
+      net_amount: snap ? Number(p.net_amount) : live.netAmount,
+      feeSnapshot: snap
+    };
+  });
+  return NextResponse.json({ payouts: rows, fees });
 }
 
 // Update a payout's status (approve / mark processing / mark paid / reject).
@@ -51,6 +68,15 @@ export async function POST(req) {
     };
     if (reference !== undefined) patch.reference = reference || null;
 
+    // Freeze the fee on the row when it's paid, so the profit report stays exact.
+    if (status === "paid") {
+      const { data: cur } = await supabaseAdmin.from("mp_payouts").select("*").eq("id", id).maybeSingle();
+      if (cur && cur.net_amount == null && "net_amount" in cur) {
+        const [fees, pro] = await Promise.all([getPayoutFees(), proMap([cur.creator_id])]);
+        const s = splitPayout(cur.amount, !!pro[cur.creator_id], fees);
+        Object.assign(patch, { plan: s.plan, fee_percent: s.feePercent, fee_amount: s.feeAmount, net_amount: s.netAmount });
+      }
+    }
     const { data, error } = await supabaseAdmin.from("mp_payouts")
       .update(patch).eq("id", id).select("*").single();
     if (error) throw error;

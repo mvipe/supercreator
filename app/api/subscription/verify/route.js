@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { supabaseAdmin, getUserFromRequest } from "@/lib/supabaseAdmin";
 import { grantPro, isProProfile, PLAN_DAYS } from "@/lib/subscription";
 import { awardReferral } from "@/lib/referrals";
+import { sendCapiEvent } from "@/lib/metaCapi";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,9 @@ export async function POST(req) {
     // 6. Refer & Earn — reward whoever referred this creator, if the admin's
     //    settings say a Pro payment earns one. Never blocks the response.
     await awardReferral({ referredUserId: user.id, event: "subscription", orderId: order.id, paymentPaise: order.amount });
+
+    // 7. Meta Conversions API — server copy of the Pixel "Purchase" (same event id).
+    await sendCapiEvent(req, { name: "Purchase", eventId: razorpay_order_id, value: (order.amount || 0) / 100, user, contentName: "SuperCreators Pro" });
 
     return NextResponse.json({ ok: true, plan, planExpiresAt });
   } catch (e) {

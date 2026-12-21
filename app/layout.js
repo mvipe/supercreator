@@ -2,6 +2,7 @@ import "./globals.css";
 import Script from "next/script";
 import { AuthProvider } from "@/components/AuthProvider";
 import RefCapture from "@/components/RefCapture";
+import PlatformPixel from "@/components/PlatformPixel";
 
 const GA_ID = "G-1NLCLVQK38";
 const BASE = process.env.NEXT_PUBLIC_APP_URL || "https://supercreators.in";
@@ -95,6 +96,7 @@ export default function RootLayout({ children }) {
           `}
         </Script>
         <RefCapture />
+        <PlatformPixel />
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

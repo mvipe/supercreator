@@ -339,7 +339,7 @@ export default function StorePage() {
 
               <div className="card space-y-5 p-5">
                 <h2 className="font-display text-lg font-bold">Analytics integration</h2>
-                <Field label="Facebook Pixel ID"><input className="input" value={p.fb_pixel || ""} onChange={(e) => patch({ fb_pixel: e.target.value })} placeholder="Pixel ID" /></Field>
+                <Field label="Meta (Facebook) Pixel ID" hint="Tracks visits, checkouts and purchases on your store and every product. See results in Meta Ads."><input className="input" value={p.fb_pixel || ""} onChange={(e) => patch({ fb_pixel: e.target.value })} placeholder="e.g. 123456789012345" /></Field>
                 <Field label="Google Analytics ID"><input className="input" value={p.ga_id || ""} onChange={(e) => patch({ ga_id: e.target.value })} placeholder="G-XXXXXXX" /></Field>
               </div>
             </>

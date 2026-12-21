@@ -18,6 +18,7 @@ const MAIN = [
   { href: "/dashboard/store", label: "Store", icon: ICONS.store },
   { href: "/dashboard/payments", label: "Payments", icon: ICONS.payments },
   { href: "/dashboard/payouts", label: "Payouts", icon: ICONS.refer },
+  { href: "/dashboard/ads", label: "Meta Ads", icon: "M4 20V10|M10 20V4|M16 20v-6|M22 20H2" },
   { href: "/dashboard/learn", label: "Learn", icon: ICONS.learn },
   { href: "/dashboard/audience", label: "Audience", icon: ICONS.audience },
   { href: "/dashboard/refer", label: "Refer & Earn", icon: ICONS.refer }

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
+import { trackPlatform } from "@/lib/metaPixel";
 import BrandLogo from "@/components/BrandLogo";
 
 // Signup: name + email + password + phone, phone proven with an OTP.
@@ -66,7 +67,9 @@ function SignupInner() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
-      await supabase.auth.setSession({ access_token: json.access_token, refresh_token: json.refresh_token });
+      const { data: sess } = await supabase.auth.setSession({ access_token: json.access_token, refresh_token: json.refresh_token });
+      // Meta Pixel: a new creator signed up (event id = user id, so it's counted once).
+      trackPlatform("CompleteRegistration", { content_name: "Creator sign-up", status: true }, sess?.user?.id ? `reg_${sess.user.id}` : undefined);
       r.replace(next);
     } catch (ex) { setErr(ex.message); setBusy(false); }
   }
