@@ -17,6 +17,8 @@ import {
   PointerHand, SocialDots, ScribbleCircle, APP_GLYPH
 } from "@/components/landing/Art";
 import { CreatorCard, ReviewCard, DUMMY_CREATORS, stock, STOCK } from "@/components/landing/Cards";
+import { PlanCard, planCta, PLAN_GRID, CommissionTable } from "@/components/landing/PlanCards";
+import { buildPlans } from "@/lib/plans";
 
 const V = "#5B4CFF";        // brand violet
 const NAVY = "#131A4D";
@@ -38,7 +40,7 @@ export default function Home() {
   const { user } = useAuth();
   const root = useRef(null);
   const [content, setContent] = useState({ creators: [], reviews: [], hero: null, loaded: false });
-  const [plans, setPlans] = useState(null);
+  const [plans, setPlans] = useState(() => buildPlans(null)); // defaults until /api/plans answers
   const [solid, setSolid] = useState(false);
   const lenisRef = useRef(null);
 
@@ -46,7 +48,7 @@ export default function Home() {
 
   useEffect(() => {
     fetch("/api/landing").then((r) => r.json()).then((d) => setContent({ ...d, loaded: true })).catch(() => setContent((c) => ({ ...c, loaded: true })));
-    fetch("/api/plans").then((r) => r.json()).then(setPlans).catch(() => {});
+    fetch("/api/plans").then((r) => r.json()).then((d) => { if (d.plans?.length) setPlans(d.plans); }).catch(() => {});
   }, []);
 
   const creators = content.creators?.length ? content.creators : DUMMY_CREATORS;
@@ -199,8 +201,9 @@ export default function Home() {
       <Suite />
       <Features />
       <Simpler plans={plans} startHref={startHref} />
+      <Pricing plans={plans} user={user} startHref={startHref} />
       <Integrations />
-      <FinalCta startHref={startHref} plans={plans} />
+      <FinalCta startHref={startHref} />
       <Footer go={go} />
     </div>
   );
@@ -682,10 +685,10 @@ function Features() {
           </div>
           <div data-feature-art className="absolute left-0 top-[260px] flex items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-[0_24px_50px_-20px_rgba(20,10,90,0.45)] sm:left-[6%]">
             <span className="grid h-10 w-10 place-items-center rounded-full bg-[#DDF7EC] text-[#16A37F]"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg></span>
-            <div><div className="text-[13px] font-extrabold">Payout sent</div><div className="text-[11px] text-[#6B6F8E]">to your bank account</div></div>
+            <div><div className="text-[13px] font-extrabold">Payout sent</div><div className="text-[11px] text-[#6B6F8E]">to your bank in 24 hours</div></div>
           </div>
         </div>
-        <FeatureCopy title="Get paid to your bank" text="Every sale lands in your wallet with a GST-ready invoice. Finish a one-time KYC and withdraw straight to your bank or UPI." />
+        <FeatureCopy title="Get paid to your bank within 24 hours" text="Every sale lands in your wallet with a GST-ready invoice. Finish a one-time KYC, withdraw to your bank or UPI, and the money reaches you within 24 hours." />
       </div>
     </section>
   );
@@ -707,8 +710,9 @@ const STACK = [
 
 function Simpler({ plans, startHref }) {
   const total = STACK.reduce((s, r) => s + r[3], 0);
+  const free = plans.find((p) => !p.paid), premium = plans.find((p) => p.paid);
   return (
-    <section id="pricing" className="scroll-mt-20 bg-[#F6F6FA] py-24 sm:py-28">
+    <section className="bg-[#F6F6FA] py-24 sm:py-28">
       <SectionHead title="A simpler (and cheaper) setup" emoji="💰" sub="No more paying for 5+ different apps. SuperCreators brings it all home." />
       <div data-table className="mx-auto mt-12 max-w-[560px] px-5">
         <div className="rounded-[22px] bg-white p-6 shadow-[0_30px_70px_-40px_rgba(19,26,77,0.35)] sm:p-9">
@@ -734,7 +738,7 @@ function Simpler({ plans, startHref }) {
             <span className="text-right text-[19px] font-extrabold sm:text-[21px]">₹0<span className="text-[13px] font-semibold text-[#6B6F8E]"> to start</span></span>
           </div>
           <p className="mt-4 text-[12px] leading-relaxed text-[#9A9DB5]">
-            Tool costs are typical monthly estimates. SuperCreators is free to start{plans ? ` with a ${plans.freePlanCommission}% platform fee per sale, or ${plans.proPlanCommission}% on Pro (${String(plans.proPlanPriceDisplay || "").replace(/\.00$/, "")}/mo)` : " — you only pay a small fee per sale"}.
+            Tool costs are typical monthly estimates. SuperCreators is free to start: {free.commission}% commission per sale{premium && premium.commission < free.commission ? `, or ${premium.commission}% on Premium` : ""}. All plans are below.
           </p>
         </div>
         <div className="mt-10 flex justify-center">
@@ -744,6 +748,35 @@ function Simpler({ plans, startHref }) {
           </Link>
         </div>
       </div>
+    </section>
+  );
+}
+
+/* ================================================================== */
+/* Pricing — plans come from Admin → Plans & pricing                   */
+/* ================================================================== */
+function Pricing({ plans, user, startHref }) {
+  const free = plans.find((p) => !p.paid), premium = plans.find((p) => p.paid);
+  // Paid plans go to Billing with that plan picked; new visitors sign up first.
+  const hrefFor = (p) => {
+    if (!p.paid) return startHref;
+    const billing = `/dashboard/settings/billing?plan=${p.id}`;
+    return user ? billing : `/signup?next=${encodeURIComponent(billing)}`;
+  };
+  const cheaper = premium && premium.commission < free.commission;
+  return (
+    <section id="pricing" className="scroll-mt-20 py-24 sm:py-28">
+      <SectionHead title="Pick a plan, keep more of every sale" emoji="🏷️"
+        sub={cheaper ? `Start free with ${free.commission}% commission. Go Premium and it drops to ${premium.commission}%.` : "Start free and upgrade whenever you're ready."} />
+      <div className={`mx-auto mt-12 grid gap-5 px-5 sm:px-8 ${PLAN_GRID[plans.length] || PLAN_GRID[4]}`}>
+        {plans.map((p) => <div key={p.id} data-reveal><PlanCard plan={p} href={hrefFor(p)} cta={planCta(p)} /></div>)}
+      </div>
+      {cheaper && (
+        <div data-reveal className="mx-auto mt-14 max-w-[820px] px-5 sm:px-8">
+          <h3 className="mb-4 text-center text-[20px] font-extrabold tracking-[-0.02em] sm:text-[24px]">Commission on your sales</h3>
+          <CommissionTable free={free} premium={premium} />
+        </div>
+      )}
     </section>
   );
 }

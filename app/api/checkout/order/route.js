@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { insertBooking } from "@/lib/bookings";
 import { supabaseAdmin, getUserFromRequest, isBlocked } from "@/lib/supabaseAdmin";
-import { productChargeRupees, findProductCoupon } from "@/lib/products";
-import { recordPurchase } from "@/lib/purchases";
+import { productChargeRupees, findProductCoupon, isDigital, requiredTerms } from "@/lib/products";
+import { recordPurchase, alreadyOwns } from "@/lib/purchases";
 
 async function loadProduct(productType, productId) {
   if (productType === "course") {
@@ -99,7 +99,8 @@ export async function POST(req) {
     const user = await getUserFromRequest(req);
     if (!user) return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
     const body = await req.json();
-    const { productType, productId, answers, meta = {} } = body;
+    const { productType, productId, meta = {} } = body;
+    let { answers } = body;
 
     const loaded = await loadProduct(productType, productId);
     if (!loaded) return NextResponse.json({ error: "Product not found." }, { status: 404 });
@@ -111,6 +112,14 @@ export async function POST(req) {
       const { data: existing } = await supabaseAdmin.from("mp_purchases").select("id")
         .eq("product_type", productType).eq("product_id", productId).eq("buyer_id", user.id).maybeSingle();
       if (existing) return NextResponse.json({ free: true, alreadyOwned: true });
+    }
+    if (isDigital(loaded.product) && await alreadyOwns(productType, productId, user.id, { buyOnce: true })) {
+      return NextResponse.json({ free: true, alreadyOwned: true });
+    }
+    // Products with terms & conditions can't be bought without accepting them.
+    if (requiredTerms(loaded.product?.data)) {
+      if (body.acceptedTerms !== true) return NextResponse.json({ error: "Please accept the terms & conditions to continue." }, { status: 400 });
+      answers = [...(answers || []), { label: "Terms & conditions", value: "Accepted" }];
     }
     if (productType === "booking" && !meta.startsAt) return NextResponse.json({ error: "Pick a time slot first." }, { status: 400 });
 

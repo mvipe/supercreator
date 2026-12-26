@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { slugify, uploadImage } from "@/lib/courseModel";
 import { Field } from "@/components/ui";
 import { useAuth } from "@/components/AuthProvider";
+import { cleanRating } from "@/lib/webStats";
 import { THEMES, FONTS, themeSurface } from "@/lib/storeTheme";
 import { SocialIcon, socialLabel } from "@/components/BrandIcons";
 import StoreAnalytics from "@/components/store/StoreAnalytics";
@@ -21,10 +22,16 @@ export default function StorePage() {
   const [hasSessions, setHasSessions] = useState(false);
   const [copied, setCopied] = useState(false);
   const [bgUploading, setBgUploading] = useState(false);
+  // True when the Web App text columns aren't in the database yet.
+  const [needsWebSql, setNeedsWebSql] = useState(false);
+  const [realLearners, setRealLearners] = useState(null); // null = unknown
+  const latest = useRef(null);
+  latest.current = p;
 
   useEffect(() => {
     if (!user) return;
     supabase.from("mp_profiles").select("*").eq("user_id", ownerId).maybeSingle().then(({ data }) => {
+      if (data && !("web_cta" in data && "web_hero_cta" in data && "web_stats" in data)) setNeedsWebSql(true);
       const base = data || { user_id: ownerId, socials: {}, links: [], theme: "classic", brand_color: "#2E6EF7", font: "Inter", column_layout: "single" };
       // Username claimed on the landing page ("supercreators.in/yourname").
       let claimed = "";
@@ -40,6 +47,10 @@ export default function StorePage() {
     });
     supabase.from("mp_sessions").select("id", { count: "exact", head: true }).eq("owner_id", ownerId).eq("active", true)
       .then(({ count }) => setHasSessions((count || 0) > 0));
+    // Team members can't read the owner's sales, so only the owner sees the count.
+    if (ownerId === user.id) {
+      supabase.rpc("mp_learner_count", { p_owner: ownerId }).then(({ data, error }) => { if (!error) setRealLearners(Number(data) || 0); });
+    }
   }, [user]);
 
   // Debounced autosave — persist ~1.2s after the last edit so switching tabs or
@@ -48,17 +59,21 @@ export default function StorePage() {
     if (!p || !dirty || saving) return;
     const t = setTimeout(() => { save(); }, 1200);
     return () => clearTimeout(t);
-  }, [p, dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p, dirty, saving]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!p) return <div className="flex min-h-screen items-center justify-center text-inkmuted">Loading…</div>;
 
   const patch = (x) => { setP({ ...p, ...x }); setDirty(true); setMsg(""); };
   const socials = p.socials || {};
   const links = p.links || [];
+  const stats = p.web_stats || {};
+  const patchStats = (x) => patch({ web_stats: { ...stats, ...x } });
+  const learnersMode = stats.learnersMode || "auto";
   const storeUrl = p.username ? `/${p.username}` : null;
 
   async function save() {
     setSaving(true);
+    const savedFrom = p;
     const base = {
       user_id: ownerId,
       username: p.username || null,
@@ -80,18 +95,23 @@ export default function StorePage() {
 
     // Optional columns: if one isn't migrated yet, drop it and save the rest.
     let warn = "";
-    let row = { ...base, bg_image: p.bg_image || "", web_cta: String(p.web_cta || "").trim().slice(0, 30) };
+    let row = { ...base, bg_image: p.bg_image || "", web_cta: String(p.web_cta || "").trim().slice(0, 30), web_hero_cta: String(p.web_hero_cta || "").trim().slice(0, 30), web_stats: stats };
     let { error } = await supabase.from("mp_profiles").upsert(row);
-    for (let i = 0; i < 2 && error; i++) {
-      const col = ["bg_image", "web_cta"].find((c) => new RegExp(c, "i").test(error.message || ""));
+    for (let i = 0; i < 4 && error; i++) {
+      const col = ["bg_image", "web_cta", "web_hero_cta", "web_stats"].find((c) => new RegExp(c, "i").test(error.message || ""));
       if (!col) break;
-      if (col === "web_cta" && row.web_cta) warn = "Saved — but run supabase/web_cta.sql to keep the Web App button text.";
+      if (col !== "bg_image") {
+        setNeedsWebSql(true);
+        if (col === "web_stats" ? Object.keys(row[col]).length : row[col]) warn = "Web App settings were not saved — run supabase/web_cta.sql in Supabase first.";
+      }
       const { [col]: _drop, ...rest } = row; row = rest;
       ({ error } = await supabase.from("mp_profiles").upsert(row));
     }
     setSaving(false);
     if (error) { setMsg(error.message.includes("duplicate") ? "That username is taken — try another." : error.message); return; }
-    setDirty(false); setMsg(warn || "Saved ✓"); setTimeout(() => setMsg(""), warn ? 8000 : 2500);
+    // Edits typed while this save was running still need saving.
+    if (latest.current === savedFrom) setDirty(false);
+    setMsg(warn || "Saved ✓"); setTimeout(() => setMsg(""), warn ? 8000 : 2500);
   }
 
   async function onBg(files) {
@@ -215,17 +235,50 @@ export default function StorePage() {
               <div className="card space-y-4 p-5">
                 <div>
                   <h2 className="font-display text-lg font-bold">Web App</h2>
-                  <p className="text-sm text-inkmuted">Customise the button on every course card of your Web App.</p>
+                  <p className="text-sm text-inkmuted">Customise the buttons and numbers on your Web App.</p>
                 </div>
-                <Field label="Button text" hint="e.g. Buy now, Join now, Get access. Leave blank to use each course's own button text (Course → Page details → Button text).">
+                {needsWebSql && (
+                  <p className="rounded-xl bg-red-50 p-3 text-sm text-danger">
+                    These settings can&apos;t be saved yet. Run <b>supabase/web_cta.sql</b> once in the Supabase SQL editor, then reload this page.
+                  </p>
+                )}
+                <Field label="Main button text" hint="The big button at the top of your Web App. Leave blank for “Explore courses”.">
+                  <input className="input" maxLength={30} placeholder="Explore courses" value={p.web_hero_cta || ""} onChange={(e) => patch({ web_hero_cta: e.target.value })} />
+                </Field>
+                <Field label="Course card button text" hint="e.g. Buy now, Join now, Get access. Leave blank to use each course's own button text (Course → Page details → Button text).">
                   <input className="input" maxLength={30} placeholder="Enroll now" value={p.web_cta || ""} onChange={(e) => patch({ web_cta: e.target.value })} />
                 </Field>
-                <div className="flex items-center gap-3 rounded-xl border border-line bg-paper p-3">
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-paper p-3">
                   <span className="text-xs text-inkmuted">Preview</span>
+                  <span className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white" style={{ background: p.brand_color || "#6366F1" }}>
+                    {String(p.web_hero_cta || "").trim() || "Explore courses"} →
+                  </span>
                   <span className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-white" style={{ background: p.brand_color || "#6366F1" }}>
                     {String(p.web_cta || "").trim() || "Enroll now"} →
                   </span>
                 </div>
+
+                <Field label="Learners"
+                  hint={learnersMode === "auto"
+                    ? `Counts everyone who bought or joined one of your products${realLearners === null ? "" : ` — ${realLearners.toLocaleString("en-IN")} right now`}. Hidden while it is 0.`
+                    : learnersMode === "custom" ? "Shown exactly as you type it. Use a number you can back up, e.g. students you also teach elsewhere." : ""}>
+                  <div className="flex flex-wrap gap-3">
+                    <select className="input !w-auto" aria-label="Learners shown" value={learnersMode} onChange={(e) => patchStats({ learnersMode: e.target.value })}>
+                      <option value="auto">Real count (automatic)</option>
+                      <option value="custom">My own number</option>
+                      <option value="hide">Don&apos;t show</option>
+                    </select>
+                    {learnersMode === "custom" && (
+                      <input className="input !w-40" maxLength={12} placeholder="e.g. 500+" aria-label="Your learners number"
+                        value={stats.learners || ""} onChange={(e) => patchStats({ learners: e.target.value })} />
+                    )}
+                  </div>
+                </Field>
+                <Field label="Average rating" hint="Out of 5, from your real reviews. Leave blank to hide it.">
+                  <input className="input !w-40" type="number" min="1" max="5" step="0.1" placeholder="e.g. 4.8" aria-label="Average rating"
+                    value={stats.rating ?? ""} onChange={(e) => patchStats({ rating: e.target.value })} />
+                  {String(stats.rating ?? "") !== "" && !cleanRating(stats.rating) && <p className="mt-1 text-xs text-danger">Enter a number from 1 to 5. It won&apos;t be shown until then.</p>}
+                </Field>
                 {p.username && <a href={`/w/${p.username}`} target="_blank" className="inline-block text-sm font-semibold text-brand hover:underline">Open Web App ↗</a>}
               </div>
             </>

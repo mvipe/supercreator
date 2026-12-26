@@ -1,5 +1,19 @@
 import { supabaseAdmin, getUserFromRequest, isStaff } from "@/lib/supabaseAdmin";
 import { NextResponse } from "next/server";
+import { cleanPlans, buildPlans, DEFAULT_SETTINGS } from "@/lib/plans";
+
+/** DB row → what the admin form edits. */
+const forForm = (row) => ({
+  free_plan_commission: Number(row?.free_plan_commission ?? DEFAULT_SETTINGS.free_plan_commission),
+  pro_plan_commission: Number(row?.pro_plan_commission ?? DEFAULT_SETTINGS.pro_plan_commission),
+  pro_plan_price: Number(row?.pro_plan_price ?? DEFAULT_SETTINGS.pro_plan_price),
+  free_payout_fee: Number(row?.free_payout_fee ?? 8),
+  pro_payout_fee: Number(row?.pro_payout_fee ?? 4),
+  plans: cleanPlans(row?.plans),
+});
+
+// Which SQL file adds a column that isn't in the database yet.
+const COLUMN_SQL = { plans: "pricing_plans.sql", free_payout_fee: "payout_fees_and_ads.sql", pro_payout_fee: "payout_fees_and_ads.sql" };
 
 export const dynamic = "force-dynamic";
 
@@ -23,26 +37,18 @@ export async function GET(req) {
     }
 
     // Get platform settings
-    const { data: settings } = await supabaseAdmin
+    const { data: settings, error } = await supabaseAdmin
       .from("mp_platform_settings")
       .select("*")
       .maybeSingle();
+    // Don't show defaults as if they were the saved values: saving that form
+    // would overwrite the real prices.
+    if (error) throw error;
 
-    const defaultSettings = {
-      free_plan_commission: 30,
-      pro_plan_commission: 10,
-      pro_plan_price: 4.99,
-    };
-
-    const settingsObj = settings || defaultSettings;
     return NextResponse.json({
-      settings: {
-        free_plan_commission: Number(settingsObj.free_plan_commission ?? 30),
-        pro_plan_commission: Number(settingsObj.pro_plan_commission ?? 10),
-        pro_plan_price: Number(settingsObj.pro_plan_price ?? 4.99),
-        free_payout_fee: Number(settingsObj.free_payout_fee ?? 8),
-        pro_payout_fee: Number(settingsObj.pro_payout_fee ?? 4),
-      },
+      settings: forForm(settings),
+      // The new plan fields can't be saved until this SQL has been run.
+      warning: settings && !("plans" in settings) ? "Run supabase/pricing_plans.sql in Supabase to turn on the quarterly and annual plans." : null,
     });
   } catch (error) {
     console.error("Error:", error);
@@ -69,7 +75,7 @@ export async function POST(req) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
     }
 
-    const { free_plan_commission, pro_plan_commission, pro_plan_price, free_payout_fee, pro_payout_fee } = await req.json();
+    const { free_plan_commission, pro_plan_commission, pro_plan_price, free_payout_fee, pro_payout_fee, plans: rawPlans } = await req.json();
     const fee = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 50 ? Number(v) : d);
 
     // Validate commission rates
@@ -89,35 +95,44 @@ export async function POST(req) {
       );
     }
 
+    const plans = rawPlans ? cleanPlans(rawPlans) : null;
+    if (plans) {
+      // Razorpay can't charge less than ₹1, so an enabled plan needs a real price.
+      const bad = buildPlans({ pro_plan_price, plans }).find((p) => p.paid && !(p.price >= 1));
+      if (bad) return NextResponse.json({ error: `Set a price of at least ₹1 for ${bad.name}, or turn it off.` }, { status: 400 });
+    }
+
     // Upsert settings (if exists, update; if not, insert)
-    const base = {
+    const row = {
       id: 1, // Single settings record
       free_plan_commission,
       pro_plan_commission,
       pro_plan_price,
+      free_payout_fee: fee(free_payout_fee, 8),
+      pro_payout_fee: fee(pro_payout_fee, 4),
+      ...(plans ? { plans } : {}),
       updated_at: new Date().toISOString(),
       updated_by: user.id,
     };
-    const save = (row) => supabaseAdmin.from("mp_platform_settings").upsert(row, { onConflict: "id" }).select().single();
-    let { data: settings, error } = await save({ ...base, free_payout_fee: fee(free_payout_fee, 8), pro_payout_fee: fee(pro_payout_fee, 4) });
-    let warning = null;
-    if (error && /payout_fee|schema cache/i.test(error.message || "")) {
-      ({ data: settings, error } = await save(base));
-      warning = "Saved, but payout fees need supabase/payout_fees_and_ads.sql — run it in Supabase.";
+    const save = () => supabaseAdmin.from("mp_platform_settings").upsert(row, { onConflict: "id" }).select().single();
+    let { data: settings, error } = await save();
+    // A column that isn't migrated yet: save everything else and say what to run.
+    const missing = new Set();
+    for (let i = 0; error && i < 3; i++) {
+      const col = Object.keys(COLUMN_SQL).find((c) => c in row && new RegExp(`\\b${c}\\b`).test(error.message || ""));
+      if (!col) break;
+      missing.add(COLUMN_SQL[col]);
+      delete row[col];
+      ({ data: settings, error } = await save());
     }
+    const warning = missing.size ? `Only part of this was saved. Run ${[...missing].map((f) => `supabase/${f}`).join(" and ")} in Supabase, then save again.` : null;
 
     if (error) throw error;
 
     return NextResponse.json({
       success: true,
       warning,
-      settings: {
-        free_plan_commission: Number(settings.free_plan_commission ?? 30),
-        pro_plan_commission: Number(settings.pro_plan_commission ?? 10),
-        pro_plan_price: Number(settings.pro_plan_price ?? 4.99),
-        free_payout_fee: Number(settings.free_payout_fee ?? 8),
-        pro_payout_fee: Number(settings.pro_payout_fee ?? 4),
-      },
+      settings: forForm(settings),
     });
   } catch (error) {
     console.error("Error:", error);

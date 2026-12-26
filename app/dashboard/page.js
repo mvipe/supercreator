@@ -199,7 +199,7 @@ export default function GettingStarted() {
           {bannerOpen && me !== null ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-full bg-white px-5 py-2.5 text-sm shadow-[0_5px_16px_#223c7a14]">
               <span className={`inline-flex items-center gap-1.5 font-bold ${isPro ? "text-[#6c4cf1]" : "text-[#0E7B57]"}`}>
-                <IconSpark className="h-3.5 w-3.5" /> {isPro ? "Pro Plan" : "Free Plan"}
+                <IconSpark className="h-3.5 w-3.5" /> {isPro ? "Premium Plan" : "Free Plan"}
               </span>
               <span className="hidden text-[#6c7390] sm:inline">
                 {isPro
@@ -345,7 +345,7 @@ export default function GettingStarted() {
               </p>
               <Link href="/dashboard/settings/billing"
                 className="mt-5 inline-flex items-center gap-3.5 rounded-[22px] bg-white px-4 py-2.5 text-[11px] font-semibold text-[#43338f]">
-                {isPro ? "Manage Plan" : "Explore Pro Features"} <IconArrow className="h-3.5 w-3.5" />
+                {isPro ? "Manage Plan" : "Explore Premium"} <IconArrow className="h-3.5 w-3.5" />
               </Link>
               <div className="pointer-events-none absolute bottom-9 right-10 text-6xl text-[#c1aeff]" style={{ textShadow: "0 0 18px #fff" }}>◆</div>
             </section>

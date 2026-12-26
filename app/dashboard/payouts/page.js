@@ -102,11 +102,11 @@ export default function Payouts() {
               </Field>
               {fee && amt > 0 && (
                 <div className="rounded-[8px] bg-paper p-3 text-sm">
-                  <div className="flex justify-between text-inkmuted"><span>Payout fee ({fee.feePercent}% · {fee.plan === "pro" ? "Pro" : "Free"} plan)</span><span>− {inr(feeAmt)}</span></div>
+                  <div className="flex justify-between text-inkmuted"><span>Payout fee ({fee.feePercent}% · {fee.plan === "pro" ? "Premium" : "Free"} plan)</span><span>− {inr(feeAmt)}</span></div>
                   <div className="mt-1 flex justify-between font-bold"><span>You&rsquo;ll receive</span><span className="text-teal">{inr(Math.max(0, amt - feeAmt))}</span></div>
                 </div>
               )}
-              {fee && fee.plan !== "pro" && fee.fees && <p className="-mt-2 text-xs text-inkmuted">Pro creators pay only {fee.fees.pro}% on payouts.</p>}
+              {fee && fee.plan !== "pro" && fee.fees && <p className="-mt-2 text-xs text-inkmuted">Premium creators pay only {fee.fees.pro}% on payouts.</p>}
               <div className="flex gap-2">
                 {["upi", "bank"].map((t) => (
                   <button key={t} onClick={() => setMethod({ ...method, type: t })}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { supabaseAdmin, getUserFromRequest, isBlocked } from "@/lib/supabaseAdmin";
-import { productPrice, productChargeRupees, findProductCoupon } from "@/lib/products";
+import { productPrice, productChargeRupees, findProductCoupon, isDigital, requiredTerms } from "@/lib/products";
 import { realEmail, tenDigitPhone } from "@/lib/contact";
 import { recordPurchase, alreadyOwns } from "@/lib/purchases";
 import { normalizePhone } from "@/lib/msg91";
@@ -188,7 +188,7 @@ export async function POST(req) {
 
     // Don't charge someone twice for something they already own (payment
     // pages are the exception — those are meant to be paid repeatedly).
-    if (await alreadyOwns(productType, productId, buyerId)) {
+    if (await alreadyOwns(productType, productId, buyerId, { buyOnce: isDigital(productRow) })) {
       // The phone is OTP-verified, so it's safe to sign the owner straight in.
       let tokenHash = null;
       if (isGuest && loginEmail) {
@@ -198,6 +198,12 @@ export async function POST(req) {
       return NextResponse.json({ free: true, alreadyOwned: true, guest: isGuest, tokenHash });
     }
 
+    // Products with terms & conditions can't be bought without accepting them.
+    const mustAccept = !!requiredTerms(productRow?.data);
+    if (mustAccept && body.acceptedTerms !== true) {
+      return NextResponse.json({ error: "Please accept the terms & conditions to continue." }, { status: 400 });
+    }
+
     // Answers capture the SuperProfile-style fields for the creator's records.
     const answers = [
       { label: "Email", value: buyerEmail || "" },
@@ -205,6 +211,7 @@ export async function POST(req) {
       { label: "State", value: state || "" }
     ];
     if (gstin) answers.push({ label: "GSTIN", value: gstin });
+    if (mustAccept) answers.push({ label: "Terms & conditions", value: "Accepted" });
 
     // Add-ons are a course-only feature.
     const addon = (isCourse && wantAddon) ? await resolveAddon(courseRow, ownerId) : null;

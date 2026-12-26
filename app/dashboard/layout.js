@@ -157,7 +157,7 @@ export default function DashLayout({ children }) {
             <p className="mt-0.5 text-xs text-white/75">Unlock all features and get paid.</p>
             <button onClick={() => { setMobileNavOpen(false); setShowSub(true); }}
               className="mt-3 w-full rounded-[8px] bg-white px-3 py-2 text-sm font-bold text-[#332281] shadow hover:bg-white/90">
-              Upgrade to Pro 🚀
+              Upgrade to Premium 🚀
             </button>
           </div>
         )}
@@ -171,7 +171,7 @@ export default function DashLayout({ children }) {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold text-[#11162c]">{displayName}</div>
-                <div className="text-xs text-[#8992ad]">{isPro ? "Pro Plan" : "Free Plan"}</div>
+                <div className="text-xs text-[#8992ad]">{isPro ? "Premium Plan" : "Free Plan"}</div>
               </div>
               <span className={`text-[#8992ad] transition-transform ${profileMenuOpen ? 'rotate-180' : ''}`}>⌄</span>
             </button>
@@ -234,7 +234,7 @@ export default function DashLayout({ children }) {
             <p className="mt-0.5 text-xs text-white/75">Unlock all features and get paid.</p>
             <button onClick={() => setShowSub(true)}
               className="mt-3 w-full rounded-[8px] bg-white px-3 py-2 text-sm font-bold text-[#332281] shadow hover:bg-white/90">
-              Upgrade to Pro 🚀
+              Upgrade to Premium 🚀
             </button>
           </div>
         )}
@@ -248,7 +248,7 @@ export default function DashLayout({ children }) {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold text-[#11162c]">{displayName}</div>
-                <div className="text-xs text-[#8992ad]">{isPro ? "Pro Plan" : "Free Plan"}</div>
+                <div className="text-xs text-[#8992ad]">{isPro ? "Premium Plan" : "Free Plan"}</div>
               </div>
               <span className={`text-[#8992ad] transition-transform ${profileMenuOpen ? 'rotate-180' : ''}`}>⌄</span>
             </button>

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { supabaseAdmin, getUserFromRequest } from "@/lib/supabaseAdmin";
-import { grantPro, isProProfile, PLAN_DAYS } from "@/lib/subscription";
+import { grantPro, orderDays } from "@/lib/subscription";
 import { awardReferral } from "@/lib/referrals";
 import { sendCapiEvent } from "@/lib/metaCapi";
 
@@ -36,15 +36,15 @@ export async function POST(req) {
     if (order.status === "paid" && order.applied_at) {
       const { data: prof } = await supabaseAdmin.from("mp_profiles")
         .select("plan, plan_expires_at").eq("user_id", user.id).maybeSingle();
-      if (isProProfile(prof)) {
-        return NextResponse.json({ ok: true, plan: "pro", planExpiresAt: prof.plan_expires_at, alreadyApplied: true });
-      }
+      // Return whatever the profile says now. Granting again here would let one
+      // old payment be replayed for free days after the plan had expired.
+      return NextResponse.json({ ok: true, plan: prof?.plan || "free", planExpiresAt: prof?.plan_expires_at || null, alreadyApplied: true });
     }
 
     // 4. Grant Pro FIRST. If this throws we leave the order un-applied so a
     //    retry (or /api/me's reconcile) can pick it up — money is never taken
     //    without the plan eventually landing.
-    const { plan, planExpiresAt } = await grantPro(user, { days: PLAN_DAYS });
+    const { plan, planExpiresAt } = await grantPro(user, { days: orderDays(order) });
 
     // 5. Only now mark the order settled.
     const { error: updErr } = await supabaseAdmin.from("mp_sub_orders").update({

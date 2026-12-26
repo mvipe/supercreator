@@ -62,7 +62,7 @@ export default function AdminPanel() {
           ))}
           {staff && (
             <a href="/admin/settings" className="shrink-0 whitespace-nowrap rounded-lg border border-white/15 px-3.5 py-2 text-sm font-semibold text-white/70 transition-colors hover:border-white/30 hover:text-white sm:ml-2 sm:px-4">
-              Settings
+              Plans &amp; pricing
             </a>
           )}
         </nav>
