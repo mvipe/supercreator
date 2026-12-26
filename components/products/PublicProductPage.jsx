@@ -6,7 +6,7 @@ import { inr } from "@/lib/courseModel";
 import { useAuth } from "@/components/AuthProvider";
 import CheckoutModal from "@/components/CheckoutModal";
 import VisitTracker from "@/components/VisitTracker";
-import { TYPE_META, productPrice } from "@/lib/products";
+import { TYPE_META, productPrice, isDigital } from "@/lib/products";
 import { setActivePixel, productParams } from "@/lib/metaPixel";
 
 // A browser-local record that "this device already paid for this product".
@@ -43,7 +43,7 @@ export default function PublicProductPage({ type, View }) {
         // Restore a purchase this device already made, so a refresh keeps the
         // download visible and never re-charges (the mobile bug).
         if (readPaid(type, data.id)) {
-          if (type !== "payment") setOwned(true);
+          if (type !== "payment" || isDigital(data)) setOwned(true);
           setJustPaid(true);
         }
 
@@ -65,9 +65,10 @@ export default function PublicProductPage({ type, View }) {
   }, [slug, type]);
 
   useEffect(() => {
-    if (!user || !product || type === "payment") return;
-    supabase.from("mp_purchases").select("id").eq("product_type", type).eq("product_id", product.id).eq("buyer_id", user.id).maybeSingle()
-      .then(({ data }) => { if (data) setOwned(true); });
+    // Plain payment pages can be paid again and again; everything else is owned once.
+    if (!user || !product || (type === "payment" && !isDigital(product))) return;
+    supabase.from("mp_purchases").select("id").eq("product_type", type).eq("product_id", product.id).eq("buyer_id", user.id).limit(1)
+      .then(({ data }) => { if (data?.length) setOwned(true); });
   }, [user, product, type]);
 
   if (state === "loading") return <div className="flex min-h-screen items-center justify-center text-inkmuted">Loading…</div>;
@@ -79,6 +80,7 @@ export default function PublicProductPage({ type, View }) {
   );
 
   const d = product.data || {};
+  const digital = isDigital(product);
 
   // Event & locked still use the modal; book & payment render the form inline.
   function onBuy() {
@@ -89,7 +91,7 @@ export default function PublicProductPage({ type, View }) {
   // Called by the inline checkout (book/payment) on a successful payment.
   function onPaid() {
     writePaid(type, product.id);
-    if (type !== "payment") setOwned(true);
+    if (type !== "payment" || digital) setOwned(true);
     setJustPaid(true);
     window.scrollTo(0, 0);
   }
@@ -118,7 +120,12 @@ export default function PublicProductPage({ type, View }) {
       {(owned || justPaid) && type === "book" && (
         <div className="sticky top-0 z-40 bg-teal px-4 py-2 text-center text-sm font-semibold text-white">Purchased &mdash; download your book below.</div>
       )}
-      {justPaid && type === "payment" && (
+      {digital && owned && (
+        <div className="sticky top-0 z-40 bg-teal px-4 py-2 text-center text-sm font-semibold text-white">
+          {justPaid && productPrice(type, d) > 0 && d.successMessage ? d.successMessage : "This product is yours."} Your files are below.
+        </div>
+      )}
+      {justPaid && type === "payment" && !digital && (
         <div className="sticky top-0 z-40 bg-teal px-4 py-2 text-center text-sm font-semibold text-white">
           {d.successMessage || "Payment received. Thank you!"}
         </div>

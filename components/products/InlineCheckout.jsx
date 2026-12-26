@@ -47,6 +47,7 @@ export default function InlineCheckout({
   user = null,
   mode = "live",
   allowCoupon = true,
+  terms = "",            // when set, the buyer must accept these before paying
   onSuccess
 }) {
   const preview = mode === "preview";
@@ -68,6 +69,8 @@ export default function InlineCheckout({
   const [quote, setQuote] = useState(null);       // { base, final, applied }
   const [couponMsg, setCouponMsg] = useState("");
   const [checking, setChecking] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [showTerms, setShowTerms] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -107,6 +110,7 @@ export default function InlineCheckout({
     if (price?.isPwyw && Number(form.pwyw) < (price.min || 1)) {
       setErr(`Enter at least ${inr(price.min || 1)}.`); return;
     }
+    if (terms && !agreed) { setErr("Please accept the terms & conditions to continue."); return; }
 
     setBusy(true);
     try {
@@ -119,7 +123,7 @@ export default function InlineCheckout({
           productType, productId,
           email: form.email.trim(), phone: tenDigitPhone(form.phone), state: form.state, gstin: form.gstin,
           phoneToken: otp.tokenFor(form.phone),
-          coupon: couponCode, pwywAmount
+          coupon: couponCode, pwywAmount, acceptedTerms: agreed
         });
         if (res.free) { trackActive("CompleteRegistration", { value: 0 }, res.orderId); await signInGuest(res.tokenHash); onSuccess?.(); return; }
         const ok = await loadRazorpay();
@@ -143,7 +147,7 @@ export default function InlineCheckout({
       // --- AUTHED PATH ---------------------------------------------------
       const res = await apiFetch("/api/checkout/order", {
         productType, productId, meta,
-        coupon: couponCode, pwywAmount,
+        coupon: couponCode, pwywAmount, acceptedTerms: agreed,
         answers: [
           { label: "Email", value: realEmail(form.email) || realEmail(user?.email) },
           { label: "Phone", value: tenDigitPhone(form.phone || user?.user_metadata?.phone) },
@@ -239,6 +243,23 @@ export default function InlineCheckout({
         <div className="rounded-[8px] bg-paper p-3 text-sm">
           <div className="flex justify-between text-inkmuted"><span>Original</span><span className="line-through">{inr(quote.base)}</span></div>
           <div className="mt-0.5 flex justify-between font-semibold"><span>You pay</span><span>{inr(quote.final)}</span></div>
+        </div>
+      )}
+
+      {terms && (
+        <div className="text-sm">
+          <div className="flex items-start gap-2.5">
+            <input type="checkbox" aria-label="I agree to the terms and conditions" className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+              checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setErr(""); }} disabled={preview} />
+            <span>
+              I agree to the{" "}
+              <button type="button" onClick={() => setShowTerms((v) => !v)} aria-expanded={showTerms}
+                className="font-semibold underline" style={{ color: accent }}>terms &amp; conditions</button>
+            </span>
+          </div>
+          {showTerms && (
+            <div className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-[8px] bg-paper p-3 text-xs leading-relaxed text-inkmuted">{terms}</div>
+          )}
         </div>
       )}
 

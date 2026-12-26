@@ -11,7 +11,7 @@ import { PRODUCT_DEFAULTS } from "@/lib/products";
 //
 // Opens from the home page's "Sell Digital Products" card. Three routes:
 //
-//   Digital Products      one file / e-book → the Book builder
+//   Digital Products      any file(s) → the Digital Product builder
 //   List Multiple Products a storefront-style page → the creator's store
 //   Existing Product      attach something already published to a new page
 //
@@ -77,13 +77,13 @@ export default function SellDigitalModal({ open, onClose }) {
     if (!ownerId) return;
     setBusy("digital"); setErr("");
     try {
-      const d = PRODUCT_DEFAULTS.book;
+      const d = PRODUCT_DEFAULTS.digital;
       const { data, error } = await supabase.from("mp_products")
-        .insert({ owner_id: ownerId, type: "book", title: d.title, status: "draft", data: d.data })
+        .insert({ owner_id: ownerId, type: "payment", title: d.title, status: "draft", data: d.data })
         .select("id").single();
       if (error) throw error;
       onClose();
-      r.push(`/studio/book/${data.id}`);
+      r.push(`/studio/payment/${data.id}`);
     } catch (e) {
       setErr(e.message); setBusy(null);
     }

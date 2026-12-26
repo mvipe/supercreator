@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 import { ytEmbed, inr } from "@/lib/courseModel";
-import { toPreviewUrl } from "@/lib/driveLink";
-import { productPrice, productMrp } from "@/lib/products";
+import { toPreviewUrl, isHttpUrl } from "@/lib/driveLink";
+import { productPrice, productMrp, isDigital, requiredTerms } from "@/lib/products";
 import { BuiltWithLink, CreatorChip } from "@/components/Branding";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import InlineCheckout from "@/components/products/InlineCheckout";
@@ -337,7 +337,11 @@ export function LockedView({ product, mode = "live", onBuy, unlocked = false }) 
  * page: cover media, clickable creator chip, description, highlights, FAQs
  * and a sticky buy card with a working "copy link" button.
  */
-export function PaymentView({ product, mode = "live", onBuy, creator = null, user = null, onPaid, paid = false }) {
+export function PaymentView(props) {
+  return isDigital(props.product) ? <DigitalView {...props} /> : <PaymentPageView {...props} />;
+}
+
+function PaymentPageView({ product, mode = "live", onBuy, creator = null, user = null, onPaid, paid = false }) {
   const d = product.data || {};
   const accent = d.accent || "#2E6EF7";
   const isPwyw = d.priceMode === "pwyw";
@@ -384,6 +388,118 @@ export function PaymentView({ product, mode = "live", onBuy, creator = null, use
       {/* Delivered downloads appear once the buyer has paid. */}
       {paid && <DeliveredFiles links={d.fileLinks} accent={accent} />}
       <Faqs items={d.faqs} accent={accent} />
+    </ProductShell>
+  );
+}
+
+/* ---------------- DIGITAL PRODUCT ---------------- */
+/** Collapsible block for terms / refund policy text. */
+function PolicyBlock({ title, text }) {
+  if (!String(text || "").trim()) return null;
+  return (
+    <details className="group rounded-2xl border border-line">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">{title}</span>
+        <span className="shrink-0 text-inkmuted transition-transform group-open:rotate-180">⌄</span>
+      </summary>
+      <p className="whitespace-pre-wrap break-words px-4 pb-4 text-sm leading-relaxed text-inkmuted">{text}</p>
+    </details>
+  );
+}
+
+/** Sales page for a digital product: buy once, then the files replace the form. */
+function DigitalView({ product, mode = "live", onBuy, owned = false, creator = null, user = null, onPaid }) {
+  const d = product.data || {};
+  const accent = d.accent || "#2E6EF7";
+  const isPwyw = d.priceMode === "pwyw";
+  const isFree = d.priceMode === "free";
+  const price = productPrice("payment", d);
+  const mrp = productMrp("payment", d);
+  const files = (d.fileLinks || []).filter((f) => isHttpUrl(f?.url));
+  const terms = requiredTerms(d);
+  const label = d.buttonText || "Buy now";
+  const hasCover = d.coverImages?.length > 0 || ytEmbed(d.coverVideo) || toPreviewUrl(d.coverVideo);
+  const support = String(d.supportContact || "").trim();
+
+  const ownedNode = (
+    <div className="space-y-2">
+      {files.length > 0 ? files.map((f, i) => (
+        <a key={i} href={f.url} target="_blank" rel="noopener noreferrer"
+          className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3.5 text-sm font-bold text-white hover:opacity-90" style={{ background: accent }}>
+          <span className="min-w-0 truncate">{f.label || `File ${i + 1}`}</span><span className="shrink-0">Download ↓</span>
+        </a>
+      )) : (
+        <div className="rounded-xl border border-line bg-paper px-4 py-3.5 text-sm font-semibold text-inkmuted">
+          You own this product. The files appear here once the creator adds them.
+        </div>
+      )}
+      {d.accessNote && <p className="whitespace-pre-wrap break-words rounded-xl bg-paper p-3 text-sm leading-relaxed">{d.accessNote}</p>}
+    </div>
+  );
+
+  const checkout = owned ? null : (
+    <InlineCheckout
+      productType="payment" productId={product.id} title={product.title}
+      accent={accent} mode={mode} user={user} onSuccess={onPaid}
+      price={{ isFree, isPwyw, min: Number(d.minPrice) || 0, label: inr(price) }}
+      buttonLabel={label} allowCoupon terms={terms}
+    />
+  );
+
+  const buyCard = (
+    <BuyCard
+      accent={accent} mode={mode} onBuy={onBuy} owned={owned} ownedNode={ownedNode} checkout={checkout} label={label}
+      priceNode={isFree
+        ? <span>Free</span>
+        : isPwyw
+          ? <><span>{inr(price)}</span><span className="text-sm font-semibold text-inkmuted">or more</span></>
+          : <PriceBits price={price} mrp={mrp} />}
+      meta={[
+        ...(d.category && d.category !== "Other" ? [["📦", d.category]] : []),
+        ...(files.length ? [["📄", `${files.length} file${files.length === 1 ? "" : "s"} to download`]] : []),
+        ["♾️", "Lifetime access"]
+      ]}
+    />
+  );
+
+  return (
+    <ProductShell
+      accent={accent} creator={creator} mode={mode}
+      title={product.title} subtitle={d.subtitle}
+      cover={hasCover
+        ? <Cover images={d.coverImages} video={d.coverVideo} />
+        : <div className="flex aspect-video items-center justify-center rounded-2xl border border-line bg-paper text-sm text-inkmuted">Your cover image or video appears here</div>}
+      buyCard={buyCard}
+    >
+      {isHttpUrl(d.sampleUrl) && (
+        <a href={d.sampleUrl} target="_blank" rel="noopener noreferrer"
+          className="mt-6 inline-flex rounded-xl border border-line px-4 py-2.5 text-sm font-semibold hover:bg-paper" style={{ color: accent }}>
+          View free sample ↗
+        </a>
+      )}
+      {d.description && (
+        <div className="mt-8">
+          <Label accent={accent}>About this product</Label>
+          <p className="mt-2 whitespace-pre-wrap text-[15px] leading-relaxed">{d.description}</p>
+        </div>
+      )}
+      <Highlights items={d.highlights} accent={accent} />
+      <Faqs items={d.faqs} accent={accent} />
+      {(terms || String(d.refundPolicy || "").trim()) && (
+        <div className="mt-8 space-y-3">
+          <Label accent={accent}>Policies</Label>
+          <PolicyBlock title="Terms & conditions" text={terms} />
+          <PolicyBlock title="Refund policy" text={d.refundPolicy} />
+        </div>
+      )}
+      {support && (
+        <p className="mt-8 text-sm text-inkmuted">
+          Need help? Contact{" "}
+          {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(support)
+            ? <a href={`mailto:${support}`} className="font-semibold underline" style={{ color: accent }}>{support}</a>
+            : <span className="font-semibold text-ink">{support}</span>}
+        </p>
+      )}
     </ProductShell>
   );
 }

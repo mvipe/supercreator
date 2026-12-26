@@ -1,7 +1,8 @@
 "use client";
 import { useAuth } from "@/components/AuthProvider";
 import { useState, useEffect, useCallback } from "react";
-import { fetchMe, getPlanDetails } from "@/lib/plan";
+import { fetchMe, getPlanDetails, DEFAULT_PLAN_DETAILS } from "@/lib/plan";
+import { rupees } from "@/lib/plans";
 import { supabase } from "@/lib/supabase";
 import SubscriptionModal from "@/components/SubscriptionModal";
 import { downloadInvoice, invoiceNumber } from "@/lib/invoice";
@@ -14,8 +15,9 @@ export default function BillingSettings() {
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState([]);
   const [seller, setSeller] = useState({});
-  const [planDetails, setPlanDetails] = useState({ proPlanPriceDisplay: "₹4.99" });
+  const [plans, setPlans] = useState(DEFAULT_PLAN_DETAILS.plans);
   const [showUpgrade, setShowUpgrade] = useState(false);
+  const [wanted, setWanted] = useState(""); // plan picked on the home page (?plan=yearly)
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -29,7 +31,7 @@ export default function BillingSettings() {
       ]);
 
       setMe(meData);
-      setPlanDetails(planDetailsData);
+      setPlans(planDetailsData.plans);
       setSeller({
         name: prof.data?.full_name || prof.data?.display_name || "",
         business: prof.data?.business_name || "",
@@ -51,6 +53,17 @@ export default function BillingSettings() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Came from a "Get …" button on the home page: open the popup on that plan.
+  // The query is removed so a refresh, or closing the popup, doesn't reopen it.
+  useEffect(() => {
+    if (loading || !me?.signedIn) return;
+    const pick = new URLSearchParams(window.location.search).get("plan");
+    if (!pick) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (me.isTeamMember || me.planSource === "owner" || me.planSource === "staff") return;
+    setWanted(pick); setShowUpgrade(true);
+  }, [loading, me]);
+
   // Razorpay hands control back through a popup; re-check the plan when the
   // tab regains focus so an upgrade never *looks* like it didn't stick.
   useEffect(() => {
@@ -70,7 +83,7 @@ export default function BillingSettings() {
       payment: {
         id: order.id,
         created_at: order.created_at,
-        product_name: isSub ? "SuperCreators Pro — 30 days" : (order.product_type || "Purchase"),
+        product_name: isSub ? `SuperCreators Premium, ${order.plan_days || 30} days` : (order.product_type || "Purchase"),
         product_type_label: isSub ? "Subscription" : order.product_type,
         amount: order.amount,
         gross_amount: order.amount,
@@ -81,7 +94,7 @@ export default function BillingSettings() {
         buyer_phone: seller.phone,
         buyer_email: seller.email,
         status: "paid",
-        notes: isSub ? "Subscription payment for SuperCreators Pro." : undefined
+        notes: isSub ? "Subscription payment for SuperCreators Premium." : undefined
       },
       // For your own billing, SuperCreators is the seller and you're the buyer.
       seller: { business: "SuperCreators", name: "SuperCreators", email: "support@supercreators.in" }
@@ -100,6 +113,8 @@ export default function BillingSettings() {
   const inherited = me?.planSource === "owner" || me?.isTeamMember;
   const staffComp = me?.planSource === "staff";
   const canBuy = !inherited && !staffComp;
+  const cheapest = plans.filter((p) => p.paid).reduce((a, p) => (!a || p.perMonth < a.perMonth ? p : a), null);
+  const planLabel = (id) => plans.find((p) => p.id === id)?.name || "SuperCreators Premium";
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -113,7 +128,7 @@ export default function BillingSettings() {
           <div>
             <div className="text-sm text-inkmuted">You're on</div>
             <div className="mt-2 font-display text-2xl font-bold">
-              {isPro ? "Pro plan" : "Free plan (Starter)"}
+              {isPro ? "Premium plan" : "Free plan"}
             </div>
             {inherited && (
               <div className="mt-1 text-sm text-inkmuted">
@@ -132,20 +147,20 @@ export default function BillingSettings() {
             )}
             {/* A lapsed Pro still reads plan="pro" in the DB — say so plainly. */}
             {!isPro && me?.plan === "pro" && expires && (
-              <div className="mt-1 text-sm text-danger">Your Pro plan expired on {fmtDate(expires)}.</div>
+              <div className="mt-1 text-sm text-danger">Your Premium plan expired on {fmtDate(expires)}.</div>
             )}
           </div>
           {isPro && <span className="pill bg-teal-soft text-teal">Active</span>}
         </div>
 
-        {canBuy && !isPro && (
+        {canBuy && !isPro && cheapest && (
           <button onClick={() => setShowUpgrade(true)} className="btn btn-brand mt-4">
-            Upgrade to Pro — {planDetails.proPlanPriceDisplay}/month
+            Upgrade to Premium, from {rupees(cheapest.perMonth)}/month
           </button>
         )}
-        {canBuy && isPro && (
+        {canBuy && isPro && cheapest && (
           <button onClick={() => setShowUpgrade(true)} className="btn-ghost mt-4">
-            Extend by 30 days — {planDetails.proPlanPriceDisplay}
+            Extend or change plan
           </button>
         )}
       </div>
@@ -159,7 +174,7 @@ export default function BillingSettings() {
             {orders.map((order) => (
               <div key={order.id} className="flex items-start justify-between gap-4 rounded-lg border border-line p-4">
                 <div className="min-w-0">
-                  <div className="font-medium capitalize">{order.type === "subscription" ? "SuperCreators Pro" : (order.product_type || order.type)}</div>
+                  <div className="font-medium capitalize">{order.type === "subscription" ? planLabel(order.plan || "monthly") : (order.product_type || order.type)}</div>
                   <div className="mt-1 truncate text-sm text-inkmuted">
                     {invoiceNumber(order)} · {order.razorpay_payment_id || order.id.slice(0, 8)}
                   </div>
@@ -187,6 +202,8 @@ export default function BillingSettings() {
 
       {showUpgrade && (
         <SubscriptionModal
+          initialPlan={wanted}
+          extend={isPro}
           onClose={() => setShowUpgrade(false)}
           onSuccess={() => { setShowUpgrade(false); load(); }}
         />

@@ -1,10 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Field, RadioCard, Switch } from "@/components/ui";
 import { slugify, uploadImage } from "@/lib/courseModel";
 import LinkAdd from "@/components/LinkAdd";
 import { linkLabel } from "@/lib/driveLink";
 import { useAuth } from "@/components/AuthProvider";
+import { DIGITAL_CATEGORIES, isDigital } from "@/lib/products";
 
 function SlugField({ product, patch, prefix }) {
   return (
@@ -157,11 +158,38 @@ function FaqField({ d, patchData }) {
  * (Google Drive, Dropbox, a direct URL…). Buyers see them right after paying.
  * Stored on product.data.fileLinks as [{ label, url }].
  */
-function FileLinksField({ d, patchData }) {
+function FileLinksField({ d, patchData, allowUpload = false }) {
   const list = d.fileLinks || [];
+  const { user } = useAuth();
+  const [up, setUp] = useState(false);
+  // Always append to the latest list, even if it was edited during an upload.
+  const latest = useRef(list);
+  latest.current = list;
+  async function onFiles(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = ""; // lets the same file be picked again
+    if (!files.length) return;
+    setUp(true);
+    try {
+      for (const f of files) {
+        if (f.size > 100 * 1024 * 1024) {
+          alert(`"${f.name}" is over 100 MB. Add it as a Google Drive / download link instead.`);
+          continue;
+        }
+        const url = await uploadImage(user.id, f); // storage accepts any file type
+        latest.current = [...latest.current, { label: f.name, url }];
+        patchData({ fileLinks: latest.current });
+      }
+    } catch (ex) {
+      alert("Upload failed: " + ex.message);
+    } finally { setUp(false); }
+  }
   const set = (i, patch) => patchData({ fileLinks: list.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   return (
-    <Field label="Files to deliver" hint="Add unlimited download links — buyers get them right after payment">
+    <Field label="Files to deliver" required={allowUpload}
+      hint={allowUpload
+        ? "Images, videos, music, docs, zips — upload up to 100 MB each, or add links. Buyers get them right after payment."
+        : "Add unlimited download links — buyers get them right after payment"}>
       <div className="space-y-2">
         {list.map((f, i) => (
           <div key={i} className="space-y-2 rounded-lg border border-line p-3">
@@ -175,12 +203,121 @@ function FileLinksField({ d, patchData }) {
               value={f.url || ""} onChange={(e) => set(i, { url: e.target.value })} />
           </div>
         ))}
-        <button type="button" className="btn-ghost" onClick={() => patchData({ fileLinks: [...list, { label: "", url: "" }] })}>
-          + Add file link
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {allowUpload && (
+            <label className={`btn-ghost cursor-pointer ${up ? "pointer-events-none opacity-60" : ""}`}>
+              {up ? "Uploading…" : "+ Upload files"}
+              <input type="file" multiple className="hidden" disabled={up} onChange={onFiles} />
+            </label>
+          )}
+          <button type="button" className="btn-ghost" onClick={() => patchData({ fileLinks: [...list, { label: "", url: "" }] })}>
+            + Add file link
+          </button>
+        </div>
         <p className="text-[11px] text-inkmuted">For Google Drive, set sharing to “Anyone with the link”.</p>
       </div>
     </Field>
+  );
+}
+
+const SAMPLE_TERMS = `1. This product is for your personal use. You may not resell, share or redistribute the files.
+2. Files are delivered digitally, right after payment. Nothing is shipped.
+3. Please check the description and system requirements before you buy.
+4. All content remains the property of the creator.`;
+
+/** Optional terms the buyer must tick at checkout, plus a refund policy. */
+function TermsField({ d, patchData }) {
+  return (
+    <div className="space-y-4 rounded-card border border-line p-4">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <div className="text-sm font-bold">Terms &amp; conditions</div>
+          <p className="mt-0.5 text-xs text-inkmuted">Buyers must accept these before they can pay</p>
+        </div>
+        <Switch on={d.termsEnabled} onChange={(termsEnabled) => patchData({ termsEnabled })} />
+      </div>
+      {d.termsEnabled && (
+        <Field label="Your terms" required>
+          <textarea className="input min-h-[150px]" placeholder="Usage rights, delivery, restrictions…"
+            value={d.terms || ""} onChange={(e) => patchData({ terms: e.target.value })} />
+          {!String(d.terms || "").trim() && (
+            <button type="button" className="btn-ghost mt-2" onClick={() => patchData({ terms: SAMPLE_TERMS })}>Start from a sample</button>
+          )}
+        </Field>
+      )}
+      <Field label="Refund policy" hint="Optional — shown on the page">
+        <textarea className="input min-h-[70px]" placeholder="e.g. No refunds once the files are downloaded."
+          value={d.refundPolicy || ""} onChange={(e) => patchData({ refundPolicy: e.target.value })} />
+      </Field>
+    </div>
+  );
+}
+
+/* ---------------- DIGITAL PRODUCT FORM ---------------- */
+function DigitalForm({ product, patch, patchData }) {
+  const d = product.data;
+  return (
+    <div className="space-y-6">
+      <h2 className="font-display text-xl font-bold">Sell your digital product</h2>
+      <Field label="Product title" required counter={`${product.title.length}/75`}>
+        <input className="input" maxLength={75} value={product.title} onChange={(e) => patch({ title: e.target.value })} />
+      </Field>
+      <Field label="Product type">
+        <select className="input" value={d.category || "Other"} onChange={(e) => patchData({ category: e.target.value })}>
+          {DIGITAL_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+        </select>
+      </Field>
+      <Field label="Subtitle" hint="One short line under the title (optional)">
+        <input className="input" maxLength={120} value={d.subtitle || ""} onChange={(e) => patchData({ subtitle: e.target.value })} />
+      </Field>
+      <ImagesField label="Cover images" images={d.coverImages || []} onChange={(coverImages) => patchData({ coverImages })} />
+      <Field label="Or add a video link" hint="YouTube or Vimeo — shown before the images">
+        <input className="input" placeholder="https://youtu.be/…" value={d.coverVideo || ""} onChange={(e) => patchData({ coverVideo: e.target.value })} />
+      </Field>
+      <Field label="Description" required>
+        <textarea className="input min-h-[130px]" placeholder="What is it, who is it for, and what does the buyer get?"
+          value={d.description || ""} onChange={(e) => patchData({ description: e.target.value })} />
+      </Field>
+      <HighlightsField d={d} patchData={patchData} />
+
+      <FileLinksField d={d} patchData={patchData} allowUpload />
+      <Field label="Free sample link" hint="Optional — anyone can open this before buying">
+        <input className="input" type="url" placeholder="https://…" value={d.sampleUrl || ""} onChange={(e) => patchData({ sampleUrl: e.target.value.trim() })} />
+      </Field>
+
+      <div className="flex gap-3">
+        <RadioCard checked={d.priceMode === "fixed"} title="Fixed price" onClick={() => patchData({ priceMode: "fixed" })} />
+        <RadioCard checked={d.priceMode === "pwyw"} title="Customer decides" onClick={() => patchData({ priceMode: "pwyw" })} />
+        <RadioCard checked={d.priceMode === "free"} title="Free" onClick={() => patchData({ priceMode: "free" })} />
+      </div>
+      {d.priceMode === "fixed" && (
+        <>
+          <Field label="Price (₹)" required><input className="input" type="number" min="1" value={d.price} onChange={(e) => patchData({ price: Number(e.target.value) })} /></Field>
+          <DiscountFields d={d} patchData={patchData} />
+        </>
+      )}
+      {d.priceMode === "pwyw" && (
+        <Field label="Minimum price (₹)" required><input className="input" type="number" min="1" value={d.minPrice} onChange={(e) => patchData({ minPrice: Number(e.target.value) })} /></Field>
+      )}
+      {d.priceMode !== "free" && <CouponsField d={d} patchData={patchData} />}
+
+      <TermsField d={d} patchData={patchData} />
+      <FaqField d={d} patchData={patchData} />
+
+      <Field label="Thank-you message" hint="Shown right after a successful payment">
+        <input className="input" value={d.successMessage || ""} onChange={(e) => patchData({ successMessage: e.target.value })} />
+      </Field>
+      <Field label="Instructions after purchase" hint="Shown with the files — how to open, install or use them (optional)">
+        <textarea className="input min-h-[70px]" value={d.accessNote || ""} onChange={(e) => patchData({ accessNote: e.target.value })} />
+      </Field>
+      <Field label="Support contact" hint="Email or WhatsApp number buyers can reach (optional, shown publicly)">
+        <input className="input" value={d.supportContact || ""} onChange={(e) => patchData({ supportContact: e.target.value })} />
+      </Field>
+      <Field label="Button text" counter={`${(d.buttonText || "").length}/25`}>
+        <input className="input" maxLength={25} value={d.buttonText || ""} onChange={(e) => patchData({ buttonText: e.target.value })} />
+      </Field>
+      <SlugField product={product} patch={patch} prefix="/p/" />
+    </div>
   );
 }
 
@@ -294,7 +431,11 @@ export function LockedForm({ product, patch, patchData }) {
  * a description and an amount, so a payment page looked nothing like the rest
  * of the creator's catalogue.
  */
-export function PaymentForm({ product, patch, patchData }) {
+export function PaymentForm(props) {
+  return isDigital(props.product) ? <DigitalForm {...props} /> : <PaymentPageForm {...props} />;
+}
+
+function PaymentPageForm({ product, patch, patchData }) {
   const d = product.data;
   return (
     <div className="space-y-6">
