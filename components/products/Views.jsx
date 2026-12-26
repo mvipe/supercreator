@@ -31,12 +31,12 @@ function PriceBits({ price, mrp, strikeClass = "text-base", offClass = "text-sm"
   );
 }
 
-function Shell({ accent = "#2E6EF7", children }) {
+function Shell({ accent = "#2E6EF7", compact = false, children }) {
   return (
     <div className="min-h-full bg-white text-ink">
       <div style={{ background: accent }} className="h-1.5 w-full" />
       {/* extra bottom room on mobile so the sticky CTA bar never covers content */}
-      <div className="mx-auto max-w-3xl px-4 pb-28 pt-6 sm:px-8 sm:pb-16">{children}</div>
+      <div className={`mx-auto max-w-3xl px-4 pt-6 ${compact ? "pb-10" : "pb-28 sm:px-8 sm:pb-16"}`}>{children}</div>
       <p className="pb-24 text-center text-[11px] text-inkmuted sm:pb-6">Built with SuperCreators</p>
     </div>
   );
@@ -47,8 +47,10 @@ function Shell({ accent = "#2E6EF7", children }) {
  * with a sticky buy card on desktop and an inline one on mobile.
  *
  * @param buyCard  JSX for the purchase panel (rendered twice — mobile + desktop)
+ * @param compact  force the phone layout. The studio's phone preview is a narrow
+ *                 box inside a wide window, so `lg:` / `sm:` can't detect it.
  */
-function ProductShell({ accent = "#2E6EF7", creator, mode = "live", cover, title, subtitle, buyCard, mobileBuyCard, children }) {
+function ProductShell({ accent = "#2E6EF7", creator, mode = "live", cover, title, subtitle, buyCard, mobileBuyCard, compact = false, children }) {
   return (
     <div className="min-h-full bg-white text-ink">
       <div style={{ background: accent }} className="h-1.5 w-full" />
@@ -60,22 +62,24 @@ function ProductShell({ accent = "#2E6EF7", creator, mode = "live", cover, title
         </div>
       )}
 
-      <div className={`mx-auto max-w-5xl px-4 pt-6 sm:px-8 ${mode === "live" ? "pb-28 lg:pb-16" : "pb-16"}`}>
-        <div className="grid gap-8 lg:grid-cols-[1fr_330px]">
+      <div className={`mx-auto max-w-5xl px-4 pt-6 ${compact ? "" : "sm:px-8"} ${mode === "live" ? "pb-28 lg:pb-16" : "pb-16"}`}>
+        <div className={`grid gap-8 ${compact ? "" : "lg:grid-cols-[1fr_330px]"}`}>
           <div className="min-w-0">
             {cover}
-            <h1 className="mt-6 font-display text-3xl font-bold sm:text-4xl">{title}</h1>
+            <h1 className={`mt-6 break-words font-display text-3xl font-bold ${compact ? "" : "sm:text-4xl"}`}>{title}</h1>
             {subtitle && <p className="mt-2 text-[15px] text-inkmuted">{subtitle}</p>}
 
             {/* Mobile: buy card sits right under the title, like the course page. */}
-            <div className="mt-6 lg:hidden">{mobileBuyCard || buyCard}</div>
+            <div className={`mt-6 ${compact ? "" : "lg:hidden"}`}>{mobileBuyCard || buyCard}</div>
 
             {children}
           </div>
 
-          <aside className="hidden lg:block">
-            <div className="sticky top-6">{buyCard}</div>
-          </aside>
+          {!compact && (
+            <aside className="hidden lg:block">
+              <div className="sticky top-6">{buyCard}</div>
+            </aside>
+          )}
         </div>
       </div>
 
@@ -256,15 +260,15 @@ function DeliveredFiles({ links = [], accent }) {
 }
 
 /* ---------------- EVENT ---------------- */
-export function EventView({ product, mode = "live", onBuy }) {
+export function EventView({ product, mode = "live", onBuy, compact = false }) {
   const d = product.data || {};
   const accent = d.accent || "#2E6EF7";
   const dt = d.startsAt ? new Date(d.startsAt) : null;
   return (
-    <Shell accent={accent}>
+    <Shell accent={accent} compact={compact}>
       <Cover images={d.coverImages} video={d.coverVideo} />
-      <h1 className="mt-6 font-display text-3xl font-bold sm:text-4xl">{product.title}</h1>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <h1 className={`mt-6 break-words font-display text-3xl font-bold ${compact ? "" : "sm:text-4xl"}`}>{product.title}</h1>
+      <div className={`mt-4 grid gap-3 ${compact ? "" : "sm:grid-cols-3"}`}>
         <InfoCard label="When" value={dt ? dt.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "TBA"} />
         <InfoCard label="Where" value={d.mode === "offline" ? (d.venue || "Venue TBA") : "Online"} />
         <InfoCard label="Price" value={d.priceMode === "free" ? "Free" : <span className="flex flex-wrap items-baseline gap-1.5"><PriceBits price={productPrice("event", d)} mrp={productMrp("event", d)} strikeClass="text-xs" offClass="text-xs" /></span>} />
@@ -284,12 +288,12 @@ export function EventView({ product, mode = "live", onBuy }) {
 }
 
 /* ---------------- LOCKED CONTENT ---------------- */
-export function LockedView({ product, mode = "live", onBuy, unlocked = false }) {
+export function LockedView({ product, mode = "live", onBuy, unlocked = false, compact = false }) {
   const d = product.data || {};
   const accent = d.accent || "#2E6EF7";
   const embed = ytEmbed(d.videoUrl) || toPreviewUrl(d.videoUrl);
   return (
-    <Shell accent={accent}>
+    <Shell accent={accent} compact={compact}>
       <div className="flex items-center gap-2">
         <span className="pill" style={{ background: "#EAF1FE", color: accent }}>{d.category || "Content"}</span>
       </div>
@@ -341,7 +345,7 @@ export function PaymentView(props) {
   return isDigital(props.product) ? <DigitalView {...props} /> : <PaymentPageView {...props} />;
 }
 
-function PaymentPageView({ product, mode = "live", onBuy, creator = null, user = null, onPaid, paid = false }) {
+function PaymentPageView({ product, mode = "live", onBuy, creator = null, user = null, onPaid, paid = false, compact = false }) {
   const d = product.data || {};
   const accent = d.accent || "#2E6EF7";
   const isPwyw = d.priceMode === "pwyw";
@@ -375,7 +379,7 @@ function PaymentPageView({ product, mode = "live", onBuy, creator = null, user =
 
   return (
     <ProductShell
-      accent={accent} creator={creator} mode={mode}
+      accent={accent} creator={creator} mode={mode} compact={compact}
       title={product.title} subtitle={d.subtitle}
       cover={<Cover images={d.coverImages} video={d.coverVideo} />}
       buyCard={buyCard}
@@ -408,7 +412,7 @@ function PolicyBlock({ title, text }) {
 }
 
 /** Sales page for a digital product: buy once, then the files replace the form. */
-function DigitalView({ product, mode = "live", onBuy, owned = false, creator = null, user = null, onPaid }) {
+function DigitalView({ product, mode = "live", onBuy, owned = false, creator = null, user = null, onPaid, compact = false }) {
   const d = product.data || {};
   const accent = d.accent || "#2E6EF7";
   const isPwyw = d.priceMode === "pwyw";
@@ -464,7 +468,7 @@ function DigitalView({ product, mode = "live", onBuy, owned = false, creator = n
 
   return (
     <ProductShell
-      accent={accent} creator={creator} mode={mode}
+      accent={accent} creator={creator} mode={mode} compact={compact}
       title={product.title} subtitle={d.subtitle}
       cover={hasCover
         ? <Cover images={d.coverImages} video={d.coverVideo} />
@@ -515,7 +519,7 @@ function InfoCard({ label, value }) {
 
 /* ---------------- BOOK / E-BOOK ---------------- */
 /** Same frame as a course page — the ebook just swaps the cover for the book art. */
-export function BookView({ product, mode = "live", onBuy, owned = false, creator = null, user = null, onPaid }) {
+export function BookView({ product, mode = "live", onBuy, owned = false, creator = null, user = null, onPaid, compact = false }) {
   const d = product.data || {};
   const accent = d.accent || "#2E6EF7";
   const isPwyw = d.priceMode === "pwyw";
@@ -581,7 +585,7 @@ export function BookView({ product, mode = "live", onBuy, owned = false, creator
 
   return (
     <ProductShell
-      accent={accent} creator={creator} mode={mode}
+      accent={accent} creator={creator} mode={mode} compact={compact}
       title={product.title}
       subtitle={d.subtitle || (d.author ? `by ${d.author}` : "")}
       cover={cover}
