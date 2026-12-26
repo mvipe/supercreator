@@ -6,6 +6,7 @@ import { inr } from "@/lib/courseModel";
 import { useAuth } from "@/components/AuthProvider";
 import CheckoutModal from "@/components/CheckoutModal";
 import VisitTracker from "@/components/VisitTracker";
+import { setActivePixel, setActiveParams, productParams } from "@/lib/metaPixel";
 import { heroSurface } from "@/lib/texture";
 import { BuiltWithLink } from "@/components/Branding";
 import { SocialIcon, socialLabel } from "@/components/BrandIcons";
@@ -26,11 +27,17 @@ export default function BookingPage() {
   const [checkout, setCheckout] = useState(false);
   const [bookedOk, setBookedOk] = useState(false);
 
+  // Meta Pixel payload follows the session being booked.
+  useEffect(() => {
+    if (picked) setActiveParams(productParams({ id: picked.id, title: picked.title, type: "booking", value: picked.price || 0 }));
+  }, [picked]);
+
   useEffect(() => {
     (async () => {
       const { data: p } = await supabase.from("mp_profiles").select("*").eq("username", username).maybeSingle();
       if (!p || p.blocked) { setState("missing"); return; }
       setProfile(p);
+      setActivePixel(p.fb_pixel); // creator's store Meta Pixel
       const [{ data: s }, { data: a }] = await Promise.all([
         supabase.from("mp_sessions").select("*").eq("owner_id", p.user_id).eq("active", true).order("position"),
         supabase.from("mp_availability").select("*").eq("owner_id", p.user_id).maybeSingle()

@@ -4,12 +4,13 @@ import { useParams, useRouter } from "next/navigation";
 import Script from "next/script";
 import { supabase, apiFetch } from "@/lib/supabase";
 import { fromRow, effectivePrice } from "@/lib/courseModel";
-import { initPixel, track, courseParams } from "@/lib/metaPixel";
+import { initPixel, track, courseParams, clearActivePixel } from "@/lib/metaPixel";
 import { productPrice, productMrp } from "@/lib/products";
 import { useAuth } from "@/components/AuthProvider";
 import CoursePublicView from "@/components/CoursePublicView";
 import VisitTracker from "@/components/VisitTracker";
 import LessonPreview from "@/components/learn/LessonPreview";
+import { tenDigitPhone, razorpayPrefill } from "@/lib/contact";
 
 function loadRazorpay() {
   return new Promise((resolve) => {
@@ -48,13 +49,14 @@ export default function PublicCoursePage() {
 
         // Whose page is this? Shown as the chip in the header.
         const { data: prof } = await supabase.from("mp_profiles")
-          .select("display_name, full_name, business_name, avatar_url, username")
+          .select("display_name, full_name, business_name, avatar_url, username, fb_pixel")
           .eq("user_id", data.owner_id).maybeSingle();
         if (prof) {
           setCreator({
             name: prof.business_name || prof.display_name || prof.full_name || (prof.username ? `@${prof.username}` : ""),
             avatar: prof.avatar_url,
-            username: prof.username
+            username: prof.username,
+            pixel: prof.fb_pixel || ""
           });
         }
 
@@ -94,13 +96,14 @@ export default function PublicCoursePage() {
   // (not next/script) so it also fires on client-side navigation between pages.
   useEffect(() => {
     if (!course) return;
-    const id = initPixel(course.settings?.metaPixelId);
+    clearActivePixel(); // course page fires its own events below
+    const id = initPixel(course.settings?.metaPixelId || creator?.pixel);
     pixelRef.current = id;
     if (!id || viewedRef.current === course.id) return; // StrictMode double-run guard
     viewedRef.current = course.id;
     track(id, "PageView");
     track(id, "ViewContent", courseParams(course, effectivePrice(course)));
-  }, [course]);
+  }, [course, creator]);
 
   if (state === "loading") return <div className="flex min-h-screen items-center justify-center text-inkmuted">Loading…</div>;
   if (state === "missing") return (
@@ -118,6 +121,12 @@ export default function PublicCoursePage() {
     try { await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" }); } catch { /* land on login-gated learn page as fallback */ }
   }
 
+  /** After a purchase: open the course itself on a fresh page load, so the
+      new session is picked up and the buyer lands straight in their lessons. */
+  function openCourse(qs = "") {
+    window.location.assign(`/learn/${slug}${qs}`);
+  }
+
   // Inline checkout. `form` is null when the buyer already owns the course
   // (the button just continues to the content).
   async function onBuy(form) {
@@ -133,7 +142,9 @@ export default function PublicCoursePage() {
       track(pixel, "InitiateCheckout", { ...courseParams(course, estValue), num_items: addon && form.addon ? 2 : 1 });
       const payload = {
         productId: course.id,
-        email: form.email, phone: form.phone, state: form.state, gstin: form.gstin,
+        email: form.email, phone: tenDigitPhone(form.phone), state: form.state, gstin: form.gstin,
+        // Proof the buyer verified this number by OTP (checked server-side).
+        phoneToken: form.phoneToken || null,
         addon: !!form.addon,
         // Coupon the buyer applied in the checkout form; the server re-validates.
         coupon: form.coupon ? String(form.coupon).trim().toUpperCase() : null,
@@ -144,7 +155,7 @@ export default function PublicCoursePage() {
       if (res.free) {
         track(pixel, "CompleteRegistration", { ...courseParams(course, 0), status: "free_enrollment" });
         await signInGuest(res.tokenHash);
-        r.push(`/learn/${slug}?welcome=1`);
+        openCourse(res.alreadyOwned ? "" : "?welcome=1");
         return;
       }
 
@@ -154,7 +165,7 @@ export default function PublicCoursePage() {
       const rzp = new window.Razorpay({
         key: res.keyId, order_id: res.orderId, amount: res.amount, currency: "INR",
         name: course.title, description: "SuperCreators checkout",
-        prefill: { email: form.email, contact: form.phone },
+        prefill: razorpayPrefill({ email: form.email || user?.email, phone: form.phone || user?.user_metadata?.phone }),
         theme: { color: st.accent || "#2E6EF7" },
         handler: async (resp) => {
           try {
@@ -164,7 +175,7 @@ export default function PublicCoursePage() {
             track(pixel, "Purchase", { ...courseParams(course, (Number(res.amount) || 0) / 100), num_items: addon && form.addon ? 2 : 1 },
               resp.razorpay_payment_id || res.orderId);
             await signInGuest(v.tokenHash);
-            r.push(`/learn/${slug}?welcome=1`);
+            openCourse("?welcome=1");
           } catch (ex) { setError(ex.message); setBusy(false); }
         },
         modal: { ondismiss: () => setBusy(false) }

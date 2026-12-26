@@ -7,6 +7,7 @@ import { inr } from "@/lib/courseModel";
 import { TYPE_META, productPrice, productMrp } from "@/lib/products";
 import { themeWithBrand, themeSurface } from "@/lib/storeTheme";
 import { SHEEN } from "@/lib/texture";
+import { setActivePixel } from "@/lib/metaPixel";
 import { SocialIcon, socialLabel } from "@/components/BrandIcons";
 import { MadeWithBadge } from "@/components/Branding";
 import VisitTracker, { trackClick } from "@/components/VisitTracker";
@@ -25,6 +26,7 @@ export default function StorePublic() {
     const { data: p } = await supabase.from("mp_profiles").select("*").eq("username", username).maybeSingle();
     if (!p || p.blocked) { if (!quiet) setState("missing"); return; }
     setProfile(p);
+    if (!quiet) setActivePixel(p.fb_pixel); // creator's store Meta Pixel
     if (p.meta_title) document.title = p.meta_title;
     const [{ data: courses }, { data: products }, { data: sessions }] = await Promise.all([
       supabase.from("mp_courses").select("id,title,slug,cover_images,pricing").eq("owner_id", p.user_id).eq("status", "published"),

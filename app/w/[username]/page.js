@@ -3,7 +3,13 @@
 // Server component so the page ships SEO metadata and real HTML.
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { productPrice, productMrp } from "@/lib/products";
+import { resolveWebStats } from "@/lib/webStats";
 import CreatorWebsite from "@/components/CreatorWebsite";
+
+// Always read the latest profile and products. Without this Next.js caches the
+// database reads, so button text and other edits never showed up here.
+export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 const BASE = process.env.NEXT_PUBLIC_APP_URL || "https://supercreators.in";
 
@@ -33,7 +39,9 @@ function courseItem(c) {
     img: c.cover_images?.[0] || null, href: `/c/${c.slug}`,
     price: free ? 0 : (hasDisc ? Number(pr.discountPrice) : (Number(pr.price) || 0)),
     mrp: !free && hasDisc ? Number(pr.price) : 0,
-    tags: ["Videos", "Notes", "Tests"]
+    tags: ["Videos", "Notes", "Tests"],
+    // The course's own button text (Page details → Button text).
+    cta: String(c.button_text || "").trim()
   };
 }
 
@@ -50,10 +58,13 @@ export default async function Page({ params }) {
   }
 
   const [{ data: courses }, { data: products }, { data: sessions }] = await Promise.all([
-    supabaseAdmin.from("mp_courses").select("id,title,slug,cover_images,pricing,sections").eq("owner_id", profile.user_id).eq("status", "published").order("updated_at", { ascending: false }),
+    supabaseAdmin.from("mp_courses").select("id,title,slug,cover_images,pricing,sections,button_text").eq("owner_id", profile.user_id).eq("status", "published").order("updated_at", { ascending: false }),
     supabaseAdmin.from("mp_products").select("id,type,title,slug,data").eq("owner_id", profile.user_id).eq("status", "published").order("updated_at", { ascending: false }),
     supabaseAdmin.from("mp_sessions").select("id").eq("owner_id", profile.user_id).eq("active", true)
   ]);
+
+  // Real learners (needs supabase/web_cta.sql). If it can't be read, it's left out.
+  const { data: realLearners } = await supabaseAdmin.rpc("mp_learner_count", { p_owner: profile.user_id });
 
   const items = [
     ...(courses || []).map(courseItem),
@@ -64,7 +75,8 @@ export default async function Page({ params }) {
         kind: x.type, type: x.type, id: x.id, title: x.title, slug: x.slug,
         img: d.coverImages?.[0] || null, href: `${path}/${x.slug}`,
         price: productPrice(x.type, d), mrp: productMrp(x.type, d),
-        tags: x.type === "book" ? ["PDF", "Download"] : ["Access"]
+        tags: x.type === "book" ? ["PDF", "Download"] : ["Access"],
+        cta: String(d.buttonText || "").trim()
       };
     })
   ];
@@ -80,6 +92,7 @@ export default async function Page({ params }) {
 
   const name = profile.business_name || profile.display_name || profile.full_name || `@${username}`;
   const data = {
+    fbPixel: profile.fb_pixel || "",
     username,
     name,
     bio: profile.bio || "",
@@ -87,7 +100,12 @@ export default async function Page({ params }) {
     accent: profile.brand_color || "#6366F1",
     socials: profile.socials || {},
     links: (profile.links || []).filter((l) => l?.url),
-    hasSessions: (sessions || []).length > 0
+    hasSessions: (sessions || []).length > 0,
+    // Store → Web App → "Button text". Blank = use each course's own button text.
+    cta: String(profile.web_cta || "").trim(),
+    stats: resolveWebStats(profile.web_stats, realLearners),
+    // Store → Web App → "Main button text" (the big button at the top).
+    heroCta: String(profile.web_hero_cta || "").trim()
   };
 
   return <CreatorWebsite data={data} items={items} testimonials={testimonials.slice(0, 9)} />;

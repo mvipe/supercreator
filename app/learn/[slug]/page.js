@@ -39,6 +39,18 @@ export default function LearnPage() {
   const [active, setActive] = useState(null); // lesson id, "__live__" or "__assignments__"
   const [subs, setSubs] = useState({});        // lessonId -> my submission (for the Assignments view)
   const [showCert, setShowCert] = useState(false);
+  // Arrived straight from checkout (?welcome=1) — show a confirmation.
+  const [welcome, setWelcome] = useState(false);
+  useEffect(() => {
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.get("welcome")) {
+        setWelcome(true);
+        u.searchParams.delete("welcome");
+        window.history.replaceState(null, "", u.pathname + (u.search || ""));
+      }
+    } catch { /* ignore */ }
+  }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -99,6 +111,12 @@ export default function LearnPage() {
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       <ContentProtection />
+      {welcome && (
+        <div className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-3 px-4 py-3 text-sm font-semibold text-white shadow-lg" style={{ background: "#0E9F6E" }}>
+          <span>🎉 Payment successful — you&rsquo;re enrolled in <b>{course.title}</b>. Start with the first lesson below.</span>
+          <button onClick={() => setWelcome(false)} className="shrink-0 rounded px-2 py-0.5 hover:bg-white/15" aria-label="Dismiss">✕</button>
+        </div>
+      )}
       {/* Sidebar */}
       <aside className="w-full shrink-0 border-b border-line bg-white lg:h-screen lg:w-80 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="border-b border-line p-4">
