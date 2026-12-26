@@ -5,7 +5,7 @@ import { apiFetch } from "@/lib/supabase";
 import { BuiltWithLink, CreatorChip } from "@/components/Branding";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import { INDIAN_STATES } from "@/lib/india";
-import { userContactDefaults, tenDigitPhone } from "@/lib/contact";
+import { userContactDefaults, tenDigitPhone, phoneInput } from "@/lib/contact";
 import { usePhoneOtp, PhoneOtpControls } from "@/components/checkout/PhoneOtp";
 
 /**
@@ -157,9 +157,9 @@ export default function CoursePublicView({ course, mode = "live", onBuy, onPrevi
               value={form.email} onChange={(e) => setF({ email: e.target.value })} />
             <div className="flex items-stretch overflow-hidden rounded-[10px] border" style={{ borderColor: border }}>
               <span className="flex items-center px-3 text-sm" style={{ background: dark ? "#2a2a2a" : "#F4F1EA", color: muted }}>+91</span>
-              <input className="flex-1 bg-transparent px-3 py-2.5 text-sm outline-none" style={{ color: text }} type="tel" required
-                placeholder="Phone number" value={form.phone} maxLength={14}
-                onChange={(e) => { setF({ phone: e.target.value }); setOtpErr(""); }} />
+              <input className="flex-1 bg-transparent px-3 py-2.5 text-sm outline-none" style={{ color: text }} type="tel" inputMode="numeric" required
+                placeholder="Phone number" value={form.phone}
+                onChange={(e) => { setF({ phone: phoneInput(e.target.value) }); setOtpErr(""); }} />
             </div>
             <PhoneOtpControls otp={otp} phone={form.phone} accent={accent} inputCls={inputCls} inputStyle={inputStyle} muted={muted} disabled={preview} />
             <input className={inputCls} style={inputStyle} type="text" placeholder="GSTIN (optional)"

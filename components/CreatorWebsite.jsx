@@ -62,6 +62,10 @@ export default function CreatorWebsite({ data, items = [], testimonials = [] }) 
   // Creator's Meta Pixel (store-level) — PageView for the web-app store.
   useEffect(() => { if (data?.fbPixel) setActivePixel(data.fbPixel); }, [data?.fbPixel]);
   const { name, bio, avatar, accent, socials, links, username } = data;
+  // Count courses; a creator with no courses gets a count of their products.
+  const courseCount = items.filter((i) => i.kind === "course").length;
+  const itemCount = courseCount || items.length;
+  const itemLabel = `${courseCount ? "Course" : "Product"}${itemCount === 1 ? "" : "s"}`;
   const [dark, setDark] = useState(true);
   const [menu, setMenu] = useState(false);
   const socialList = Object.entries(socials || {}).filter(([, v]) => v);
@@ -150,13 +154,13 @@ export default function CreatorWebsite({ data, items = [], testimonials = [] }) 
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <button onClick={() => scrollTo("courses")} className="group inline-flex items-center gap-2 rounded-lg px-6 py-3.5 text-sm font-bold text-white transition-transform hover:-translate-y-0.5"
-                style={{ background: accent, boxShadow: `0 14px 36px ${rgba(accent, 0.4)}` }}>Explore courses <span className="transition-transform group-hover:translate-x-0.5">{IC.arrow}</span></button>
+                style={{ background: accent, boxShadow: `0 14px 36px ${rgba(accent, 0.4)}` }}>{data.heroCta || "Explore courses"} <span className="transition-transform group-hover:translate-x-0.5">{IC.arrow}</span></button>
               <Link href={`/${username}`} className="rounded-lg border px-6 py-3.5 text-sm font-semibold transition-colors" style={{ borderColor: t.border, background: t.panel, color: t.text }}>Visit store</Link>
             </div>
             <div className="mt-10 flex flex-wrap gap-x-10 gap-y-4">
-              <Stat value={`${items.length}`} label="Courses" t={t} />
-              <Stat value="12k+" label="Learners" t={t} />
-              <Stat value="4.9" label="Avg rating" t={t} accent={accent} />
+              {itemCount > 0 && <Stat value={`${itemCount}`} label={itemLabel} t={t} />}
+              {data.stats?.learners && <Stat value={data.stats.learners} label={data.stats.learners === "1" ? "Learner" : "Learners"} t={t} />}
+              {data.stats?.rating && <Stat value={data.stats.rating} label="Avg rating" t={t} accent={accent} />}
             </div>
           </motion.div>
 
@@ -176,11 +180,11 @@ export default function CreatorWebsite({ data, items = [], testimonials = [] }) 
               <span className="grid h-8 w-8 place-items-center rounded-full text-white" style={{ background: accent }}>{IC.check}</span>
               <div><div className="text-[11px]" style={{ color: t.muted }}>Verified creator</div><div className="text-sm font-bold">{name}</div></div>
             </motion.div>
-            <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
+            {itemCount > 0 && <motion.div animate={{ y: [0, -8, 0] }} transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
               className="absolute -right-3 top-8 rounded-xl border px-3.5 py-2.5 shadow-xl backdrop-blur" style={{ borderColor: t.border, background: dark ? "rgba(10,10,18,0.85)" : "rgba(255,255,255,0.9)" }}>
-              <div className="text-lg font-extrabold" style={{ color: accent }}>{items.length}+</div>
-              <div className="text-[11px]" style={{ color: t.muted }}>Live courses</div>
-            </motion.div>
+              <div className="text-lg font-extrabold" style={{ color: accent }}>{itemCount}</div>
+              <div className="text-[11px]" style={{ color: t.muted }}>Live {itemLabel.toLowerCase()}</div>
+            </motion.div>}
           </motion.div>
         </section>
 
@@ -309,7 +313,7 @@ export default function CreatorWebsite({ data, items = [], testimonials = [] }) 
             <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: NOISE, mixBlendMode: "overlay", opacity: 0.08 }} />
             <span className="relative inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-bold uppercase tracking-wider">Get started</span>
             <h2 className="relative mt-5 font-display text-3xl font-extrabold tracking-tight sm:text-4xl md:text-5xl">Start learning with {name} today</h2>
-            <p className="relative mx-auto mt-3 max-w-lg text-white/85">Join thousands of learners and get instant access to expert-led content.</p>
+            <p className="relative mx-auto mt-3 max-w-lg text-white/85">Join now and get instant access to expert-led content.</p>
             <div className="relative mt-8 flex flex-wrap justify-center gap-3">
               <button onClick={() => scrollTo("courses")} className="rounded-lg bg-white px-7 py-3.5 text-sm font-bold text-[#0e1020] hover:opacity-90">Browse courses</button>
               <Link href="/login" className="rounded-lg border border-white/40 px-7 py-3.5 text-sm font-bold hover:bg-white/10">Login / Sign up</Link>

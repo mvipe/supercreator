@@ -80,7 +80,7 @@ export function PhoneOtpControls({ otp, phone, accent = "#2E6EF7", inputCls = "i
     return <p className="text-xs font-semibold text-teal">✓ Phone number verified</p>;
   }
   const valid = /^[6-9]\d{9}$/.test(d);
-  const sentHere = otp.s.sentTo === d;
+  const sentHere = valid && otp.s.sentTo === d;
 
   return (
     <div className="space-y-2">

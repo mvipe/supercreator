@@ -4,7 +4,7 @@ import { useState } from "react";
 import { apiFetch, supabase } from "@/lib/supabase";
 import { inr } from "@/lib/courseModel";
 import { INDIAN_STATES } from "@/lib/india";
-import { realEmail, tenDigitPhone, razorpayPrefill, userContactDefaults } from "@/lib/contact";
+import { realEmail, tenDigitPhone, phoneInput, razorpayPrefill, userContactDefaults } from "@/lib/contact";
 import { usePhoneOtp, PhoneOtpControls } from "@/components/checkout/PhoneOtp";
 
 // =============================================================
@@ -193,8 +193,8 @@ export default function InlineCheckout({
       <div className="flex items-stretch overflow-hidden rounded-[10px] border border-line focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20">
         <span className="flex items-center bg-paper px-3 text-sm text-inkmuted">+91</span>
         <input
-          className="flex-1 px-3 py-2.5 text-sm outline-none disabled:bg-transparent" type="tel" required={!preview}
-          placeholder="Phone number" value={form.phone} onChange={(e) => setF({ phone: e.target.value })} disabled={preview}
+          className="flex-1 px-3 py-2.5 text-sm outline-none disabled:bg-transparent" type="tel" inputMode="numeric" required={!preview}
+          placeholder="Phone number" value={form.phone} onChange={(e) => setF({ phone: phoneInput(e.target.value) })} disabled={preview}
         />
       </div>
       {guest && <PhoneOtpControls otp={otp} phone={form.phone} accent={accent} disabled={preview} />}

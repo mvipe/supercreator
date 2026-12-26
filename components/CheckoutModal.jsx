@@ -4,7 +4,7 @@ import { useState } from "react";
 import { apiFetch, supabase } from "@/lib/supabase";
 import { inr } from "@/lib/courseModel";
 import { INDIAN_STATES } from "@/lib/india";
-import { realEmail, tenDigitPhone, razorpayPrefill } from "@/lib/contact";
+import { realEmail, tenDigitPhone, phoneInput, razorpayPrefill } from "@/lib/contact";
 import { usePhoneOtp, PhoneOtpControls } from "@/components/checkout/PhoneOtp";
 
 function loadRazorpay() {
@@ -192,8 +192,8 @@ export default function CheckoutModal({ productType, productId, title, accent = 
                 <label className="label">Phone number <span className="req">*</span></label>
                 <div className="flex items-stretch overflow-hidden rounded-[10px] border border-line">
                   <span className="flex items-center bg-paper px-3 text-sm text-inkmuted">+91</span>
-                  <input className="flex-1 px-3 py-2.5 text-sm outline-none" type="tel" required placeholder="Phone number"
-                    value={g.phone} onChange={(e) => setGuest({ phone: e.target.value })} />
+                  <input className="flex-1 px-3 py-2.5 text-sm outline-none" type="tel" inputMode="numeric" required placeholder="Phone number"
+                    value={g.phone} onChange={(e) => setGuest({ phone: phoneInput(e.target.value) })} />
                 </div>
                 <div className="mt-2"><PhoneOtpControls otp={otp} phone={g.phone} accent={accent} /></div>
               </div>
@@ -214,7 +214,7 @@ export default function CheckoutModal({ productType, productId, title, accent = 
               <div key={q.id}>
                 <label className="label">{q.label} {q.required && <span className="req">*</span>}</label>
                 <input className="input" type={q.type === "email" ? "email" : q.type === "phone" ? "tel" : "text"}
-                  value={answers[q.id]} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} />
+                  value={answers[q.id]} onChange={(e) => setAnswers({ ...answers, [q.id]: q.type === "phone" ? phoneInput(e.target.value) : e.target.value })} />
               </div>
             ))
           )}
