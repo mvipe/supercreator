@@ -17,7 +17,7 @@ import {
   PointerHand, SocialDots, ScribbleCircle, APP_GLYPH
 } from "@/components/landing/Art";
 import { CreatorCard, ReviewCard, DUMMY_CREATORS, stock, STOCK } from "@/components/landing/Cards";
-import { PlanCard, planCta, PLAN_GRID, CommissionTable } from "@/components/landing/PlanCards";
+import { PlanCard, planCta, PLAN_GRID, CommissionTable, breakEven } from "@/components/landing/PlanCards";
 import { buildPlans } from "@/lib/plans";
 
 const V = "#5B4CFF";        // brand violet
@@ -257,7 +257,7 @@ function Nav({ user, solid, go, startHref, hasReviews }) {
 const Words = ({ text, className = "" }) => (
   <span className={className}>
     {text.split(" ").map((w, i) => (
-      <span key={i} className="inline-block overflow-hidden pb-[0.08em] align-bottom"><span data-hero-word className="inline-block">{w}{" "}</span></span>
+      <span key={i} className="inline-block overflow-hidden -mb-[0.14em] pb-[0.22em] align-bottom"><span data-hero-word className="inline-block">{w}{" "}</span></span>
     ))}
   </span>
 );
@@ -272,12 +272,12 @@ function Hero({ hero, startHref, user }) {
         <svg className="absolute inset-0 h-full w-full opacity-[0.07]"><defs><pattern id="hgrid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M44 0H0v44" fill="none" stroke="#fff" strokeWidth="1" /></pattern></defs><rect width="100%" height="100%" fill="url(#hgrid)" /></svg>
       </div>
 
-      <div className="relative mx-auto grid w-full max-w-[1500px] items-center gap-8 px-6 sm:px-10 lg:grid-cols-[1.1fr_1fr] lg:px-[7%]">
+      <div className="relative mx-auto grid w-full max-w-[1500px] grid-cols-1 items-center gap-8 px-6 sm:px-10 lg:grid-cols-[1.1fr_1fr] lg:px-[7%]">
         <div className="relative z-10 max-w-[620px]">
-          <h1 className="text-[42px] font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-[56px] xl:text-[68px]">
-            <Words text="Build Your" /><br />
-            <Words text="All·in·One" /><br />
-            <Words text="Creator Store" />
+          <h1 className="text-[clamp(32px,10.4vw,42px)] font-extrabold leading-[1.04] tracking-[-0.04em] sm:text-[56px] xl:text-[68px]">
+            <Words text="Your knowledge." /><br />
+            <Words text="Your course." /><br />
+            <Words text="Your price." />
           </h1>
           <p data-hero-sub className="mt-7 max-w-[470px] text-[16px] leading-[1.6] text-white/75 sm:text-[18px]">
             SuperCreators is the <em className="font-medium text-white">simplest</em> way to earn from your audience. Courses, digital products and 1:1 calls — all inside your link-in-bio, paid by UPI.
@@ -763,17 +763,30 @@ function Pricing({ plans, user, startHref }) {
     const billing = `/dashboard/settings/billing?plan=${p.id}`;
     return user ? billing : `/signup?next=${encodeURIComponent(billing)}`;
   };
-  const cheaper = premium && premium.commission < free.commission;
+  const cheaper = premium && free && premium.commission < free.commission;
+  const even = breakEven({ free, monthly: plans.find((p) => p.id === "monthly") });
+  const width = plans.length > 3 ? "max-w-[1240px]" : plans.length === 3 ? "max-w-[1040px]" : "max-w-[820px]";
   return (
     <section id="pricing" className="scroll-mt-20 py-24 sm:py-28">
-      <SectionHead title="Pick a plan, keep more of every sale" emoji="🏷️"
-        sub={cheaper ? `Start free with ${free.commission}% commission. Go Premium and it drops to ${premium.commission}%.` : "Start free and upgrade whenever you're ready."} />
-      <div className={`mx-auto mt-12 grid gap-5 px-5 sm:px-8 ${PLAN_GRID[plans.length] || PLAN_GRID[4]}`}>
+      <div className={`mx-auto px-5 sm:px-8 ${width}`}>
+        <h2 data-reveal className="max-w-[640px] text-[32px] font-extrabold leading-[1.12] tracking-[-0.03em] sm:text-[42px]">You set the price.<br />We take a small cut.</h2>
+        <p data-reveal className="mt-4 max-w-[560px] text-[16px] leading-[1.6] text-[#3B3F5C] sm:text-[17px]">
+          {cheaper ? `It's ${free.commission}% of each sale on Free. If you sell regularly, Premium brings that down to ${premium.commission}%.` : "Start free and upgrade whenever you're ready."}
+        </p>
+      </div>
+      <div className={`mx-auto mt-12 grid gap-x-4 gap-y-6 px-5 sm:px-8 ${PLAN_GRID[plans.length] || PLAN_GRID[4]}`}>
         {plans.map((p) => <div key={p.id} data-reveal><PlanCard plan={p} href={hrefFor(p)} cta={planCta(p)} /></div>)}
       </div>
       {cheaper && (
-        <div data-reveal className="mx-auto mt-14 max-w-[820px] px-5 sm:px-8">
-          <h3 className="mb-4 text-center text-[20px] font-extrabold tracking-[-0.02em] sm:text-[24px]">Commission on your sales</h3>
+        <div data-reveal className={`mx-auto mt-16 grid items-start gap-x-14 gap-y-6 px-5 sm:px-8 ${width} ${plans.length > 2 ? "lg:grid-cols-[320px_1fr]" : ""}`}>
+          <div>
+            <h3 className="text-[21px] font-extrabold leading-[1.25] tracking-[-0.02em] sm:text-[24px]">Is Premium worth it for you?</h3>
+            {even > 0 && (
+              <p className="mt-3 text-[15.5px] leading-[1.6] text-[#3B3F5C]">
+                The monthly plan pays for itself once you sell about <b className="font-bold text-[#131A4D]">₹{even.toLocaleString("en-IN")} a month</b>. Selling less than that? Stay on Free, it&apos;s the better deal.
+              </p>
+            )}
+          </div>
           <CommissionTable free={free} premium={premium} />
         </div>
       )}
